@@ -460,19 +460,7 @@ private fun CarPanel(
                 Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    Icons.Default.Navigation,
-                    contentDescription = "Манёвр",
-                    tint = Color(0xFF00E5FF),
-                    modifier = Modifier.size(40.dp).rotate(
-                        when (com.neondrive.player.NavState.arrow) {
-                            "←" -> -90f
-                            "→" -> 90f
-                            "↺", "⚑" -> 180f
-                            else -> 0f
-                        }
-                    )
-                )
+                                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val d = com.neondrive.player.NavState.distance.value
                     val st = com.neondrive.player.NavState.street.value
@@ -521,24 +509,25 @@ private fun CarPanel(
 
 @Composable
 private fun NavArrow(angleDeg: Float) {
-    Canvas(Modifier.width(64.dp).height(104.dp)) {
+    Canvas(Modifier.width(64.dp).height(110.dp)) {
         val w = size.width
         val h = size.height
         val cx = w / 2
-        val pivotY = h * 0.62f
-        val road = 14.dp.toPx()
-        drawLine(Color(0xFF00E5FF), Offset(cx, h), Offset(cx, pivotY), road, StrokeCap.Round)
+        val pivotY = h * 0.58f
+        val stroke = 8.dp.toPx()
+        drawLine(Color(0xFF00E5FF), Offset(cx, h), Offset(cx, pivotY), stroke, StrokeCap.Round)
         rotate(degrees = angleDeg, pivot = Offset(cx, pivotY)) {
-            val tipY = h * 0.06f
-            drawLine(Color(0xFF00E5FF), Offset(cx, pivotY), Offset(cx, tipY + 26.dp.toPx()),
-                road, StrokeCap.Round)
-            val head = Path().apply {
-                moveTo(cx - 20.dp.toPx(), tipY + 30.dp.toPx())
-                lineTo(cx, tipY)
-                lineTo(cx + 20.dp.toPx(), tipY + 30.dp.toPx())
-            }
-            drawPath(head, Color(0xFF00E5FF),
-                style = Stroke(15.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val tipY = h * 0.10f
+            val headHalf = 22.dp.toPx()
+            val headDrop = 26.dp.toPx()
+            drawLine(Color(0xFF00E5FF), Offset(cx, pivotY), Offset(cx, tipY + 4.dp.toPx()),
+                stroke, StrokeCap.Round)
+            drawLine(Color(0xFF00E5FF), Offset(cx - headHalf, tipY + headDrop), Offset(cx, tipY),
+                stroke, StrokeCap.Round)
+            drawLine(Color(0xFF00E5FF), Offset(cx + headHalf, tipY + headDrop), Offset(cx, tipY),
+                stroke, StrokeCap.Round)
+            drawLine(Color(0xFF00E5FF), Offset(cx, tipY + headDrop * 0.55f), Offset(cx, tipY + headDrop * 1.45f),
+                stroke, StrokeCap.Round)
         }
     }
 }

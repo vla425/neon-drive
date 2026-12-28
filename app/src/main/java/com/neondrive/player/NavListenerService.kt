@@ -44,17 +44,22 @@ class NavListenerService : NotificationListenerService() {
             lower.contains("разворот") -> "uturn"
             lower.contains("налево") || lower.contains("левый") -> "left"
             lower.contains("направо") || lower.contains("правый") -> "right"
+            lower.contains("turn right") -> "right"
+            lower.contains("turn left") -> "left"
+            lower.contains("u-turn") -> "uturn"
             lower.contains("кругов") -> "round"
             lower.contains("прямо") || lower.contains("продолжайте") -> "straight"
             lower.contains("прибы") -> "finish"
             else -> null
         }
         NavState.maneuver.value = dir ?: NavState.maneuver.value
-        NavState.angle = when (dir) {
-            "left" -> -90f
-            "right" -> 90f
-            "uturn", "finish" -> 180f
-            else -> 0f
+        if (dir != null) {
+            NavState.angle = when (dir) {
+                "left" -> -90f
+                "right" -> 90f
+                "uturn", "finish" -> 180f
+                else -> 0f
+            }
         }
         NavState.arrow = when (dir) {
             "left" -> "←"
