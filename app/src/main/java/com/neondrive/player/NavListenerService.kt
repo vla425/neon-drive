@@ -147,6 +147,22 @@ private fun iconWords(ctx: android.content.Context, n: android.app.Notification)
         }
     }
     val low = sb.toString().lowercase()
+    val a = when {
+        low.contains("uturn") || low.contains("u turn") || low.contains("u_turn") -> 180f
+        low.contains("left") -> -90f
+        low.contains("right") -> 90f
+        low.contains("round") -> 0f
+        else -> null
+    }
+    if (a != null) {
+        NavState.angle = a
+        NavState.arrow = when {
+            a < 0f -> "\u2190"
+            a > 0f && a < 180f -> "\u2192"
+            a >= 180f -> "\u21ba"
+            else -> "\u2191"
+        }
+    }
     return when {
         low.contains("uturn") || low.contains("u turn") -> "разворот"
         low.contains("right") -> "направо"
