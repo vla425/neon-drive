@@ -460,7 +460,6 @@ private fun CarPanel(
                 Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val d = com.neondrive.player.NavState.distance.value
                     val st = com.neondrive.player.NavState.street.value
