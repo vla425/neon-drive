@@ -126,3 +126,16 @@ private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notificati
         ""
     }
 }
+
+private fun cleanNav(raw: String): String {
+    val parts = raw
+        .replace("\u00a0", " ")
+        .split("•", "|", "\n", "  ")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    val out = ArrayList<String>()
+    for (p in parts) {
+        if (out.none { it.equals(p, ignoreCase = true) }) out.add(p)
+    }
+    return out.joinToString(" ").take(180)
+}
