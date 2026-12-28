@@ -374,13 +374,42 @@ private fun CarPanel(
     Box(modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
         .clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)
         .pointerInput(panelW, panelH) {
-            detectDragGestures(
-                onDragEnd = { onMoveEnd() },
-                onDrag = { change, drag ->
-                    change.consume()
-                    onMoveCar(drag.x / panelW, drag.y / panelH)
+            val slop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var moved = false
+                var last = down.position
+                val longPressed = kotlinx.coroutines.withTimeoutOrNull(
+                    viewConfiguration.longPressTimeoutMillis
+                ) {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                        if (!ch.pressed) return@withTimeoutOrNull false
+                        if ((ch.position - down.position).getDistance() > slop) {
+                            moved = true
+                            onMoveCar((ch.position.x - last.x) / panelW, (ch.position.y - last.y) / panelH)
+                            last = ch.position
+                            ch.consume()
+                            while (true) {
+                                val e2 = awaitPointerEvent()
+                                val c2 = e2.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!c2.pressed) break
+                                onMoveCar((c2.position.x - last.x) / panelW, (c2.position.y - last.y) / panelH)
+                                last = c2.position
+                                c2.consume()
+                            }
+                            break
+                        }
+                    }
+                    false
                 }
-            )
+                if (!moved) {
+                    if (longPressed == null) onPickCar() else onMoveEnd()
+                } else {
+                    onMoveEnd()
+                }
+            }
         }) {
         CarScene(speedKmh, Modifier.fillMaxSize())
         Box(
@@ -393,14 +422,7 @@ private fun CarPanel(
                 },
             contentAlignment = Alignment.Center
         ) {
-            IconButton(
-            onClick = onPickCar,
-            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp)
-        ) {
-            Icon(Icons.Default.AddPhotoAlternate, "Фото машины",
-                tint = Color(0x99FFFFFF), modifier = Modifier.size(20.dp))
-        }
-        if (carFile != null) {
+            if (carFile != null) {
                 AsyncImage(
                     model = carFile,
                     contentDescription = "Hyundai Sonata",
@@ -605,32 +627,29 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
                         fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(station.second, color = Color(0xFFA0A0B8), fontSize = 10.sp,
                         maxLines = 2, lineHeight = 11.sp, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = {
-                                index = (index - 1 + STATIONS.size) % STATIONS.size
-                                prefs.edit().putInt("radio_idx", index).apply()
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(Icons.Default.ChevronLeft, "Предыдущая волна", tint = Color.White,
-                                modifier = Modifier.size(22.dp))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        IconButton(
-                            onClick = {
-                                index = (index + 1) % STATIONS.size
-                                prefs.edit().putInt("radio_idx", index).apply()
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(Icons.Default.ChevronRight, "Следующая волна", tint = Color.White,
-                                modifier = Modifier.size(22.dp))
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Icon(Icons.Default.SettingsInputAntenna, null,
-                            tint = Color(0xFF00D4FF), modifier = Modifier.size(18.dp))
+
+                }
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 6.dp)) {
+                    IconButton(
+                        onClick = {
+                            index = (index - 1 + STATIONS.size) % STATIONS.size
+                            prefs.edit().putInt("radio_idx", index).apply()
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Default.ChevronLeft, "Предыдущая волна", tint = Color.White,
+                            modifier = Modifier.size(24.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            index = (index + 1) % STATIONS.size
+                            prefs.edit().putInt("radio_idx", index).apply()
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(Icons.Default.ChevronRight, "Следующая волна", tint = Color.White,
+                            modifier = Modifier.size(24.dp))
                     }
                 }
             }
@@ -669,7 +688,7 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
                 avg = out.average().toFloat()
             }
             levels = out
-            amp = (amp * 0.55f + avg * 2.2f).coerceIn(0f, 1f)
+            amp = (amp * 0.6f + avg * 1.1f).coerceIn(0f, 1f)
             kotlinx.coroutines.delay(50)
         }
     }
@@ -680,7 +699,7 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
         val unit = (size.height - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
             val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
-            val v = (live * 0.85f + amp * 0.35f).coerceIn(0f, 1f)
+            val v = (live * 0.75f * amp + amp * 0.25f).coerceIn(0f, 1f)
             if (v < 0.03f) continue
             val bh = unit * v
             val y = size.height - (i + 1) * (unit + gap) + (unit - bh)
