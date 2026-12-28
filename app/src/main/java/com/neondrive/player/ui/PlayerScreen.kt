@@ -62,6 +62,7 @@ fun PlayerScreen(
                         )
                     }
                 } else {
+                    val availHeight = maxHeight
                     Box(Modifier.fillMaxSize()) {
                         ArtworkCard(state, Modifier.fillMaxSize())
                         PlayerCard(
@@ -71,7 +72,7 @@ fun PlayerScreen(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .padding(10.dp)
-                                .heightIn(max = maxHeight - 20.dp),
+                                .heightIn(max = availHeight - 20.dp),
                             overlay = true
                         )
                     }
