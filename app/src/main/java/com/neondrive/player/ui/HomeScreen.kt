@@ -659,7 +659,7 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
                 avg = out.average().toFloat()
             }
             levels = out
-            amp = (amp * 0.6f + avg * 1.1f).coerceIn(0f, 1f)
+            amp = (amp * 0.45f + avg * 0.75f).coerceIn(0f, 1f)
             kotlinx.coroutines.delay(50)
         }
     }
@@ -671,7 +671,8 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
         val unit = (size.height - gap * (cells - 1)) / cells
         for (i in 0 until bars) {
             val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
-            val v = (live * 0.8f * amp + amp * 0.2f).coerceIn(0f, 1f)
+            val rel = ((live - 0.38f) / 0.62f).coerceIn(0f, 1f)
+            val v = (rel * 0.85f * amp + amp * 0.10f).coerceIn(0f, 1f)
             val filled = (v * cells + 0.35f).toInt().coerceIn(0, cells)
             for (c in 0 until filled) {
                 val y = size.height - (c + 1) * (unit + gap)
