@@ -1,0 +1,83 @@
+package com.neondrive.player
+
+import android.app.Notification
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import kotlinx.coroutines.flow.MutableStateFlow
+
+object NavState {
+    val maneuver = MutableStateFlow<String?>(null)
+    val street = MutableStateFlow<String?>(null)
+    val distance = MutableStateFlow<String?>(null)
+    val limit = MutableStateFlow<Int?>(null)
+    @Volatile var active: Boolean = false
+    @Volatile var updated: Long = 0L
+    @Volatile var arrow: String = ""
+}
+
+class NavListenerService : NotificationListenerService() {
+
+    private val navPackages = setOf(
+        "ru.yandex.yandexnavi",
+        "ru.yandex.yandexmaps",
+        "com.google.android.apps.maps",
+        "com.waze"
+    )
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName !in navPackages) return
+        val n = sbn.notification ?: return
+        val extras = n.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val all = "$title $text $big".replace('\n', ' ')
+        if (all.isBlank()) return
+
+        val dist = Regex("(\\d+[.,]?\\d*\\s*(?:м|км))", RegexOption.IGNORE_CASE)
+            .find(all)?.value
+        NavState.distance.value = dist
+
+        val lower = all.lowercase()
+        val dir = when {
+            lower.contains("разворот") -> "uturn"
+            lower.contains("налево") || lower.contains("левый") -> "left"
+            lower.contains("направо") || lower.contains("правый") -> "right"
+            lower.contains("кругов") -> "round"
+            lower.contains("прямо") || lower.contains("продолжайте") -> "straight"
+            lower.contains("прибы") -> "finish"
+            else -> null
+        }
+        NavState.maneuver.value = dir ?: NavState.maneuver.value
+        NavState.arrow = when (dir) {
+            "left" -> "←"
+            "right" -> "→"
+            "uturn" -> "↺"
+            "finish" -> "⚑"
+            else -> "↑"
+        }
+        NavState.active = true
+        NavState.updated = System.currentTimeMillis()
+
+        val street = text.replace(Regex("\\d+[.,]?\\d*\\s*(?:м|км)", RegexOption.IGNORE_CASE), "").trim()
+        NavState.street.value = street.ifBlank { null }
+
+        val lim = Regex("(?:ограничение|лимит|знак)\\D{0,12}(\\d{2,3})", RegexOption.IGNORE_CASE)
+            .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        if (lim != null) NavState.limit.value = lim
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.packageName !in navPackages) return
+        NavState.active = false
+        NavState.maneuver.value = null
+        NavState.street.value = null
+        NavState.distance.value = null
+        NavState.limit.value = null
+        NavState.arrow = ""
+    }
+
+    override fun onListenerConnected() {
+        NavState.active = false
+    }
+}
