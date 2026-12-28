@@ -205,7 +205,7 @@ private fun PlayerCard(
             value = state.positionMs.toFloat().coerceAtMost(state.durationMs.toFloat().coerceAtLeast(1f)),
             onValueChange = { onSeek(it.toLong()) },
             valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
-            colors = SliderColors(
+            colors = SliderDefaults.colors(
                 thumbColor = NeonCyan,
                 activeTrackColor = NeonCyan,
                 inactiveTrackColor = Color.White.copy(alpha = 0.14f)
