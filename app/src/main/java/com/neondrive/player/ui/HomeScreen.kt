@@ -2,6 +2,10 @@ package com.neondrive.player.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.combinedClickable
+import java.io.File
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -42,6 +46,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.neondrive.player.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +94,22 @@ fun HomeScreen(
     var showAllApps by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
+    var carFile by remember {
+        mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
+    }
+    val carPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val dest = File(context.filesDir, "car.png")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                carFile = dest
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -132,12 +154,12 @@ fun HomeScreen(
                         }
                     )
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.weight(0.66f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(0.75f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.38f).fillMaxHeight())
-                            CarPanel(speedKmh, now, Modifier.weight(0.62f).fillMaxHeight())
+                            CarPanel(speedKmh, now, carFile, { carPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(0.62f).fillMaxHeight())
                         }
-                        Row(Modifier.weight(0.34f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(0.25f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppsCard(radioPkg, shortcuts,
                                 onPickRadio = { pickFor = "radio" },
                                 onAdd = { pickFor = "add" },
@@ -153,7 +175,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(260.dp))
-                    CarPanel(speedKmh, now, Modifier.fillMaxWidth().height(280.dp))
+                    CarPanel(speedKmh, now, carFile, { carPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth().height(280.dp))
                     AppsCard(radioPkg, shortcuts,
                         onPickRadio = { pickFor = "radio" },
                         onAdd = { pickFor = "add" },
@@ -322,10 +344,35 @@ private fun MusicCard(
 }
 
 @Composable
-private fun CarPanel(speedKmh: Int?, now: Date, modifier: Modifier = Modifier) {
+private fun CarPanel(
+    speedKmh: Int?,
+    now: Date,
+    carFile: File?,
+    onPickCar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val shape = RoundedCornerShape(26.dp)
     Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)) {
         CarScene(Modifier.fillMaxSize())
+        Box(
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth(0.66f)
+                .fillMaxHeight(0.64f)
+                .padding(bottom = 6.dp)
+                .combinedClickable(onClick = {}, onLongClick = onPickCar),
+            contentAlignment = Alignment.Center
+        ) {
+            if (carFile != null) {
+                AsyncImage(
+                    model = carFile,
+                    contentDescription = "Hyundai Sonata",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                CarSilhouette(Modifier.fillMaxSize())
+            }
+        }
         Text(
             SimpleDateFormat("HH:mm", Locale.getDefault()).format(now),
             color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold,
@@ -357,14 +404,14 @@ private fun CarScene(modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val horizon = h * 0.56f
-        val cx = w * 0.56f
+        val horizon = h * 0.52f
+        val cx = w * 0.58f
         drawCircle(
             Brush.radialGradient(
-                listOf(Color(0x708A3AFF), Color(0x2200D4FF), Color.Transparent),
-                center = Offset(cx, horizon), radius = w * 0.46f
+                listOf(Color(0x668A3AFF), Color(0x2200D4FF), Color.Transparent),
+                center = Offset(cx, horizon + h * 0.12f), radius = w * 0.48f
             ),
-            radius = w * 0.46f, center = Offset(cx, horizon)
+            radius = w * 0.48f, center = Offset(cx, horizon + h * 0.12f)
         )
         for (i in 0..8) {
             val t = i / 8f
@@ -377,149 +424,6 @@ private fun CarScene(modifier: Modifier) {
                 Offset(cx + i * w * 0.02f, horizon),
                 Offset(cx + i * w * 0.16f, h),
                 strokeWidth = 1f
-            )
-        }
-        val carW = w * 0.60f
-        val carH = h * 0.36f
-        val left = cx - carW / 2
-        val top = horizon - carH * 0.50f
-        fun px(f: Float) = left + carW * f
-        fun py(f: Float) = top + carH * f
-
-        drawOval(
-            Brush.radialGradient(
-                listOf(Color(0x99000000), Color.Transparent),
-                center = Offset(cx, py(0.92f)), radius = carW * 0.55f
-            ),
-            topLeft = Offset(px(-0.02f), py(0.80f)),
-            size = Size(carW * 1.04f, carH * 0.24f)
-        )
-        val body = Path().apply {
-            moveTo(px(0.05f), py(0.68f))
-            lineTo(px(0.07f), py(0.40f))
-            lineTo(px(0.13f), py(0.30f))
-            lineTo(px(0.19f), py(0.28f))
-            lineTo(px(0.24f), py(0.14f))
-            lineTo(px(0.33f), py(0.06f))
-            lineTo(px(0.67f), py(0.06f))
-            lineTo(px(0.76f), py(0.14f))
-            lineTo(px(0.81f), py(0.28f))
-            lineTo(px(0.87f), py(0.30f))
-            lineTo(px(0.93f), py(0.40f))
-            lineTo(px(0.95f), py(0.68f))
-            lineTo(px(0.92f), py(0.83f))
-            lineTo(px(0.08f), py(0.83f))
-            close()
-        }
-        drawPath(body, Brush.verticalGradient(
-            listOf(Color(0xFF2A2A45), Color(0xFF1B1B31), Color(0xFF0C0C1A)),
-            startY = py(0.06f), endY = py(0.86f)
-        ))
-        drawPath(body, Color(0x662E2E50), style = Stroke(width = 2f))
-
-        val glass = Path().apply {
-            moveTo(px(0.25f), py(0.27f))
-            lineTo(px(0.31f), py(0.15f))
-            lineTo(px(0.69f), py(0.15f))
-            lineTo(px(0.75f), py(0.27f))
-            close()
-        }
-        drawPath(glass, Brush.verticalGradient(
-            listOf(Color(0xFF141428), Color(0xFF05050E)),
-            startY = py(0.15f), endY = py(0.27f)
-        ))
-        drawLine(Color(0x33FFFFFF), Offset(px(0.34f), py(0.16f)), Offset(px(0.42f), py(0.26f)), strokeWidth = 2f)
-
-        drawLine(Color(0x55202040), Offset(px(0.12f), py(0.48f)), Offset(px(0.88f), py(0.48f)), strokeWidth = 3f)
-        drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF3A3A5C), Color(0xFF202036))),
-            topLeft = Offset(px(0.06f), py(0.36f)),
-            size = Size(carW * 0.88f, carH * 0.16f),
-            cornerRadius = CornerRadius(carH * 0.05f)
-        )
-        drawRoundRect(
-            Color(0xFF141428),
-            topLeft = Offset(px(0.28f), py(0.36f)),
-            size = Size(carW * 0.44f, carH * 0.10f),
-            cornerRadius = CornerRadius(carH * 0.03f)
-        )
-        drawOval(
-            Brush.horizontalGradient(listOf(Color(0xFFFF0040), Color(0xFF8A0020))),
-            topLeft = Offset(px(0.08f), py(0.40f)),
-            size = Size(carW * 0.22f, carH * 0.075f)
-        )
-        drawOval(
-            Brush.horizontalGradient(listOf(Color(0xFF8A0020), Color(0xFFFF0040))),
-            topLeft = Offset(px(0.70f), py(0.40f)),
-            size = Size(carW * 0.22f, carH * 0.075f)
-        )
-        drawRoundRect(
-            Color(0xFFFF0040),
-            topLeft = Offset(px(0.13f), py(0.405f)),
-            size = Size(carW * 0.12f, carH * 0.055f),
-            cornerRadius = CornerRadius(carH * 0.02f)
-        )
-        drawRoundRect(
-            Color(0xFFFF0040),
-            topLeft = Offset(px(0.75f), py(0.405f)),
-            size = Size(carW * 0.12f, carH * 0.055f),
-            cornerRadius = CornerRadius(carH * 0.02f)
-        )
-        drawLine(
-            Color(0x99FF0040),
-            Offset(px(0.10f), py(0.44f)),
-            Offset(px(0.90f), py(0.44f)),
-            strokeWidth = 14f
-        )
-
-        drawRoundRect(
-            Color(0xFF0A0A14),
-            topLeft = Offset(px(0.05f), py(0.70f)),
-            size = Size(carW * 0.90f, carH * 0.09f),
-            cornerRadius = CornerRadius(carH * 0.04f)
-        )
-
-        drawRoundRect(
-            Color(0xFF0E0E1C),
-            topLeft = Offset(px(0.38f), py(0.64f)),
-            size = Size(carW * 0.24f, carH * 0.11f),
-            cornerRadius = CornerRadius(carH * 0.012f)
-        )
-        drawRoundRect(
-            Color(0xFF2A2A44),
-            topLeft = Offset(px(0.38f), py(0.64f)),
-            size = Size(carW * 0.24f, carH * 0.11f),
-            cornerRadius = CornerRadius(carH * 0.012f),
-            style = Stroke(width = 1.5f)
-        )
-        drawContext.canvas.nativeCanvas.apply {
-            val paint = android.graphics.Paint().apply {
-                color = android.graphics.Color.WHITE
-                textSize = carH * 0.055f
-                textAlign = android.graphics.Paint.Align.CENTER
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
-            drawText("TEYES", px(0.50f), py(0.72f), paint)
-        }
-
-        listOf(0.22f, 0.78f).forEach { fx ->
-            drawRoundRect(
-                Color(0x33FFFFFF),
-                topLeft = Offset(px(fx - 0.04f), py(0.74f)),
-                size = Size(carW * 0.08f, carH * 0.025f),
-                cornerRadius = CornerRadius(carH * 0.01f)
-            )
-        }
-        listOf(0.26f, 0.74f).forEach { fx ->
-            drawOval(
-                Color(0xFF1A1A2E),
-                topLeft = Offset(px(fx - 0.05f), py(0.80f)),
-                size = Size(carW * 0.10f, carH * 0.055f)
-            )
-            drawOval(
-                Color(0xFF6A6A8A),
-                topLeft = Offset(px(fx - 0.035f), py(0.815f)),
-                size = Size(carW * 0.07f, carH * 0.032f)
             )
         }
     }
@@ -699,6 +603,225 @@ private fun DefaultLauncherPrompt() {
             dismissButton = {
                 TextButton(onClick = { asked = true; show = false }) { Text("Позже") }
             }
+        )
+    }
+}
+
+@Composable
+private fun AppsCard(
+    radioPkg: String?,
+    shortcuts: List<String>,
+    onPickRadio: () -> Unit,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(22.dp)
+    val ctx = LocalContext.current
+    Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
+        .padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxSize()) {
+            Text("Application", color = Color(0xFFA0A0B8), fontSize = 9.sp)
+            Spacer(Modifier.height(2.dp))
+            LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                item {
+                    val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
+                    AppTile(
+                        label = info?.first ?: "Радио",
+                        bitmap = info?.second,
+                        vector = Icons.Default.Radio,
+                        onClick = { if (radioPkg == null) onPickRadio() else launchPackage(ctx, radioPkg) },
+                        onLongClick = onPickRadio
+                    )
+                }
+                items(shortcuts, key = { it }) { pkg ->
+                    val info = remember(pkg) { appLabelIcon(ctx, pkg) }
+                    AppTile(
+                        label = info?.first ?: pkg,
+                        bitmap = info?.second,
+                        vector = Icons.Default.Apps,
+                        onClick = { launchPackage(ctx, pkg) },
+                        onLongClick = { onRemove(pkg) }
+                    )
+                }
+                item {
+                    AppTile(label = "Add", bitmap = null, vector = Icons.Default.Add,
+                        onClick = onAdd, onLongClick = onAdd)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppTile(
+    label: String,
+    bitmap: ImageBitmap?,
+    vector: ImageVector,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Column(
+        Modifier.width(68.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { onClick() }, onLongPress = { onLongClick() })
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = label, modifier = Modifier.size(34.dp))
+        } else {
+            Icon(vector, contentDescription = label, tint = Color(0xFF00D4FF), modifier = Modifier.size(32.dp))
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = Color(0xFFA0A0B8), fontSize = 9.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(22.dp)
+    val ctx = LocalContext.current
+    Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
+        .clickable { radioPkg?.let { launchPackage(ctx, it) } }
+        .padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxSize()) {
+            Text("Radio", color = Color(0xFFA0A0B8), fontSize = 10.sp)
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (radioPkg == null) "FM" else "FM  •  TEYES", color = Color.White,
+                        fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Stop, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Icon(Icons.Default.SettingsInputAntenna, null,
+                            tint = Color(0xFF00D4FF), modifier = Modifier.size(20.dp))
+                    }
+                }
+                EqualizerBars(spectrum, Modifier.size(72.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "eq")
+    val phase by t.animateFloat(
+        initialValue = 0f, targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "phase"
+    )
+    Canvas(modifier) {
+        val bars = 6
+        val gap = size.width * 0.08f
+        val bw = (size.width - gap * (bars - 1)) / bars
+        for (i in 0 until bars) {
+            val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
+            val wave = 0.35f + 0.35f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.9f))
+            val v = kotlin.math.max(live, wave).coerceIn(0.08f, 1f)
+            val bh = size.height * v
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFF00D4FF), Color(0xFF8A3AFF)),
+                    startY = size.height - bh, endY = size.height
+                ),
+                topLeft = Offset(i * (bw + gap), size.height - bh),
+                size = Size(bw, bh),
+                cornerRadius = CornerRadius(bw / 2)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DefaultLauncherPrompt() {
+    val ctx = LocalContext.current
+    var asked by remember { mutableStateOf(false) }
+    val isDefault by remember {
+        mutableStateOf(
+            ctx.packageManager.resolveActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+            )?.activityInfo?.packageName == ctx.packageName
+        )
+    }
+    var show by remember { mutableStateOf(!isDefault) }
+
+    if (show && !asked) {
+        AlertDialog(
+            onDismissRequest = { show = false },
+            title = { Text("Сделать главным экраном?") },
+            text = { Text("Неон Кар Лаунчер может запускаться сразу при включении магнитолы вместо штатного рабочего стола.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    asked = true
+                    show = false
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val rm = ctx.getSystemService(RoleManager::class.java)
+                            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                                ctx.startActivity(rm.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                            } else {
+                                ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        } else {
+                            ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                }) { Text("Выбрать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { asked = true; show = false }) { Text("Позже") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CarSilhouette(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val bodyTop = h * 0.22f
+        val bodyBottom = h * 0.80f
+        val pad = w * 0.10f
+        val body = Path().apply {
+            moveTo(pad, bodyBottom)
+            lineTo(pad, bodyTop + h * 0.14f)
+            lineTo(pad + w * 0.10f, bodyTop)
+            lineTo(pad + w * 0.24f, bodyTop - h * 0.06f)
+            lineTo(w - pad - w * 0.24f, bodyTop - h * 0.06f)
+            lineTo(w - pad - w * 0.10f, bodyTop)
+            lineTo(w - pad, bodyTop + h * 0.14f)
+            lineTo(w - pad, bodyBottom)
+            close()
+        }
+        drawPath(body, Brush.verticalGradient(
+            listOf(Color(0xFF23233A), Color(0xFF101020), Color(0xFF06060C)),
+            startY = bodyTop, endY = bodyBottom
+        ))
+        drawLine(Color(0x33FFFFFF), Offset(pad, bodyBottom), Offset(w - pad, bodyBottom), strokeWidth = 2f)
+        val lightY = bodyTop + h * 0.10f
+        drawLine(Color(0x55FF0040), Offset(pad + w * 0.03f, lightY), Offset(w - pad - w * 0.03f, lightY), strokeWidth = 18f)
+        drawRoundRect(
+            Brush.horizontalGradient(listOf(Color(0xFFFF0033), Color(0xFF8A0018), Color(0xFFFF0033))),
+            topLeft = Offset(pad + w * 0.05f, lightY - h * 0.02f),
+            size = Size(w * 0.90f, h * 0.04f),
+            cornerRadius = CornerRadius(h * 0.02f)
+        )
+        drawRoundRect(
+            Color(0xCC0A0A14),
+            topLeft = Offset(w * 0.40f, lightY + h * 0.05f),
+            size = Size(w * 0.20f, h * 0.06f),
+            cornerRadius = CornerRadius(h * 0.008f)
         )
     }
 }
