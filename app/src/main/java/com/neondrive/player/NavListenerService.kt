@@ -33,7 +33,7 @@ class NavListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val all = cleanNav("$title $text $big " + remoteTextOf(this, n) + " " + extrasTextOf(n) + " " + maneuverTextOf(this, n))
+        val all = ("$title $text $big " + remoteTextOf(this, n)).replace('\n', ' ')
         if (all.isBlank()) return
         NavState.raw = all
 
@@ -112,83 +112,14 @@ private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notificati
         val root = views.apply(ctx, parent)
         val sb = StringBuilder()
         fun walk(v: android.view.View?) {
-            if (v == null) return
-            val desc = v.contentDescription
-            if (desc != null) sb.append(' ').append(desc.toString())
-            if (v is android.widget.TextView) sb.append(' ').append(v.text ?: "")
-            if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            when (v) {
+                is android.widget.TextView -> sb.append(' ').append(v.text ?: "")
+                is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
         }
         walk(root)
         sb.toString()
     } catch (e: Exception) {
         ""
-    }
-}
-
-private fun cleanNav(raw: String): String {
-    val parts = raw
-        .replace("\u00a0", " ")
-        .split("•", "|", "\n", "  ")
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-    val out = ArrayList<String>()
-    for (p in parts) {
-        if (out.none { it.equals(p, ignoreCase = true) }) out.add(p)
-    }
-    return out.joinToString(" ").take(180)
-}
-
-private fun extrasTextOf(n: android.app.Notification): String {
-    val sb = StringBuilder()
-    val ex = n.extras ?: return ""
-    for (key in ex.keySet()) {
-        val v = ex.get(key)
-        if (v is CharSequence) sb.append(' ').append(v.toString())
-        if (v is Array<*>) for (e in v) if (e is CharSequence) sb.append(' ').append(e.toString())
-    }
-    for (a in n.actions ?: emptyArray()) {
-        val t = a.title
-        if (t != null) sb.append(' ').append(t.toString())
-    }
-    val ticker = n.tickerText
-    if (ticker != null) sb.append(' ').append(ticker.toString())
-    return sb.toString()
-}
-
-private fun maneuverTextOf(ctx: android.content.Context, n: android.app.Notification): String {
-    val sb = StringBuilder()
-    val layouts = listOfNotNull(n.bigContentView, n.contentView)
-    for (rv in layouts) {
-        try {
-            val f = rv.javaClass.getDeclaredField("mActions")
-            f.isAccessible = true
-            val actions = f.get(rv) as? List<*> ?: continue
-            for (a in actions) {
-                val ac = a ?: continue
-                val mf = ac.javaClass.getDeclaredField("methodName").apply { isAccessible = true }
-                val method = mf.get(ac) as? String ?: continue
-                if (method != "setImageResource") continue
-                val af = ac.javaClass.getDeclaredField("mArgs").apply { isAccessible = true }
-                val args = af.get(ac) as? Array<*> ?: continue
-                val id = args.getOrNull(1) as? Int ?: continue
-                val name = try {
-                    ctx.resources.getResourceEntryName(id)
-                } catch (e: Exception) {
-                    ""
-                }
-                if (name.isNotEmpty()) sb.append(' ').append(name.replace('_', ' '))
-            }
-        } catch (e: Exception) {
-        }
-    }
-    val low = sb.toString().lowercase()
-    return when {
-        low.contains("uturn") || low.contains("u turn") || low.contains("sharp") && low.contains("left") -> "разворот"
-        low.contains("right") -> "направо"
-        low.contains("left") -> "налево"
-        low.contains("straight") || low.contains("continue") -> "прямо"
-        else -> ""
     }
 }
