@@ -73,48 +73,49 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("neon", Context.MODE_PRIVATE)
     private var playlistDirty = true
 
-    val spectrum = SpectrumProcessor()
+    val spectrum = PlayerHolder.spectrum
 
-    private fun buildRenderers(context: Context) = object : DefaultRenderersFactory(context) {
-        override fun buildAudioSink(
-            context: Context,
-            enableFloatOutput: Boolean,
-            enableAudioTrackPlaybackParams: Boolean
-        ): AudioSink? =
-            DefaultAudioSink.Builder(context)
-                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf<AudioProcessor>(spectrum))
-                .build()
-    }
+    private var controllerRef: Any? = null
 
-    val player: ExoPlayer = ExoPlayer.Builder(app, buildRenderers(app)).build().apply {
-        repeatMode = Player.REPEAT_MODE_ALL
-        setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build(),
-            true
-        )
+    val player: ExoPlayer = PlayerHolder.player(app).apply {
         addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 currentTrack = resolveTrack(mediaItem)
                 sync()
+                saveState()
             }
             override fun onPlaybackStateChanged(playbackState: Int) = sync()
-            override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                sync()
+                if (!isPlaying) saveState()
+            }
             override fun onAudioSessionIdChanged(audioSessionId: Int) = sync()
-            override fun onRepeatModeChanged(repeatMode: Int) = sync()
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = sync()
+            override fun onRepeatModeChanged(repeatMode: Int) { sync(); saveState() }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { sync(); saveState() }
         })
     }
 
     init {
+        runCatching {
+            val token = androidx.media3.session.SessionToken(
+                app, android.content.ComponentName(app, PlaybackService::class.java)
+            )
+            controllerRef = androidx.media3.session.MediaController.Builder(app, token).buildAsync()
+        }
+        if (player.mediaItemCount == 0) {
+            player.repeatMode = prefs.getInt("repeat", Player.REPEAT_MODE_ALL)
+            player.shuffleModeEnabled = prefs.getBoolean("shuffle", false)
+        }
+        val savedPreset = runCatching { EqPreset.valueOf(prefs.getString("preset", "FLAT")!!) }
+            .getOrDefault(EqPreset.FLAT)
+        _ui.update { it.copy(preset = savedPreset, boostPercent = prefs.getInt("boost", 100)) }
         val saved = prefs.getString("last_tree", null)
         if (saved != null) loadFolder(Uri.parse(saved), false) else loadLibrary()
         viewModelScope.launch {
+            var n = 0
             while (isActive) {
                 syncProgress()
+                if (++n % 12 == 0 && player.isPlaying) saveState()
                 delay(400)
             }
         }
@@ -165,10 +166,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         tracks = found
         if (tracks.isNotEmpty() && player.mediaItemCount == 0) {
-            player.setMediaItems(tracks.map { it.toMediaItem() })
+            val (si, sp) = startFor(tracks.map { it.uri.toString() })
+            player.setMediaItems(tracks.map { it.toMediaItem() }, si, sp)
             player.prepare()
             playlistDirty = true
-            currentTrack = tracks.first()
+            currentTrack = tracks[si]
         }
         sync()
     }
@@ -231,8 +233,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
             prefs.edit().putString("last_tree", tree.toString()).apply()
             tracks = list
-            currentTrack = list.first()
-            player.setMediaItems(list.map { it.toMediaItem() })
+            val (si, sp) = if (autoplay) (0 to 0L) else startFor(list.map { it.uri.toString() })
+            currentTrack = list[si]
+            player.setMediaItems(list.map { it.toMediaItem() }, si, sp)
             playlistDirty = true
             player.prepare()
             if (autoplay) player.play()
@@ -299,11 +302,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val value = percent.coerceIn(100, 200)
         _ui.update { it.copy(boostPercent = value) }
         applyBoost(value)
+        saveState()
     }
 
     fun setPreset(preset: EqPreset) {
         _ui.update { it.copy(preset = preset) }
         applyPreset(preset)
+        saveState()
     }
 
     private fun setupEffects(session: Int) {
@@ -414,9 +419,38 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     .setTitle(title)
                     .setArtist(artist)
                     .setAlbumTitle(album)
+                    .setArtworkUri(
+                        when (val a = albumArt) {
+                            is Uri -> a
+                            is File -> Uri.fromFile(a)
+                            else -> null
+                        }
+                    )
                     .build()
             )
             .build()
+
+    private fun startFor(uris: List<String>): Pair<Int, Long> {
+        val last = prefs.getString("last_uri", null)
+        val i = if (last != null) uris.indexOf(last) else -1
+        return if (i >= 0) i to prefs.getLong("last_pos", 0L) else 0 to 0L
+    }
+
+    fun persist() = saveState()
+
+    private fun saveState() {
+        val edit = prefs.edit()
+            .putInt("repeat", player.repeatMode)
+            .putBoolean("shuffle", player.shuffleModeEnabled)
+            .putString("preset", _ui.value.preset.name)
+            .putInt("boost", _ui.value.boostPercent)
+        val uri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+        if (uri != null) {
+            edit.putString("last_uri", uri)
+                .putLong("last_pos", player.currentPosition.coerceAtLeast(0L))
+        }
+        edit.commit()
+    }
 
     private fun buildQueue(): List<QueueItem> =
         (0 until player.mediaItemCount).map { i ->
@@ -461,8 +495,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        releaseEffects()
-        player.release()
+        saveState()
         super.onCleared()
     }
 }

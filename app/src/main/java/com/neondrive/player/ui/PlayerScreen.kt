@@ -75,16 +75,16 @@ fun PlayerScreen(
                             ) {
                                 TrackHeader(state, compact = true)
                                 SeekBlock(state, onSeek)
-                                ControlsBlock(
-                                    state, true, onPlayPause, onNext, onPrevious,
-                                    onCycleRepeat, onToggleShuffle
-                                )
                             }
                         }
                         Panel(Modifier.weight(0.9f).fillMaxHeight()) {
-                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                                SettingsBlock(state, fftLevels, 90.dp, onBoostChange, onPresetChange)
+                            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                                SettingsBlock(state, fftLevels, 64.dp, onBoostChange, onPresetChange)
                             }
+                            ControlsBlock(
+                                state, true, onPlayPause, onNext, onPrevious,
+                                onCycleRepeat, onToggleShuffle
+                            )
                         }
                     }
                 } else {

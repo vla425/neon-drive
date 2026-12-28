@@ -16,25 +16,48 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.neondrive.player.player.PlayerViewModel
+import com.neondrive.player.player.PlayerHolder
 import com.neondrive.player.player.SpectrumProcessor
 import com.neondrive.player.ui.NeonCarTheme
 import com.neondrive.player.ui.PlayerScreen
 
 class MainActivity : ComponentActivity() {
+    override fun onStop() {
+        super.onStop()
+        runCatching { PlayerHolder.viewModel(application).persist() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching {
+            startService(Intent(this, com.neondrive.player.player.PlaybackService::class.java))
+        }
         setContent {
             NeonCarTheme {
-                val vm: PlayerViewModel = viewModel()
+                val vm = remember { PlayerHolder.viewModel(application) }
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 val context = LocalContext.current
                 var fftLevels by remember { mutableStateOf(FloatArray(SpectrumProcessor.BANDS)) }
 
+                val notifLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { }
+
+                fun askNotifications() {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
-                ) { vm.loadLibrary() }
+                ) {
+                    vm.loadLibrary()
+                    askNotifications()
+                }
 
                 LaunchedEffect(Unit) {
                     val audioPerm = if (Build.VERSION.SDK_INT >= 33)
@@ -42,7 +65,7 @@ class MainActivity : ComponentActivity() {
                     else Manifest.permission.READ_EXTERNAL_STORAGE
                     if (ContextCompat.checkSelfPermission(context, audioPerm)
                         != PackageManager.PERMISSION_GRANTED
-                    ) permissionLauncher.launch(audioPerm)
+                    ) permissionLauncher.launch(audioPerm) else askNotifications()
                 }
 
                 LaunchedEffect(Unit) {
