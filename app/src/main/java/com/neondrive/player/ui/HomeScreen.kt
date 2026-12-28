@@ -98,6 +98,21 @@ fun HomeScreen(
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
+    LaunchedEffect(Unit) {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        val enabled = nm?.isNotificationListenerAccessGranted(
+            android.content.ComponentName(context, com.neondrive.player.NavListenerService::class.java)
+        ) ?: false
+        if (!enabled && !prefs.getBoolean("asked_nav_access", false)) {
+            prefs.edit().putBoolean("asked_nav_access", true).apply()
+            runCatching {
+                context.startActivity(
+                    android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+    }
     val navMan by com.neondrive.player.NavState.maneuver.collectAsState()
     val navDist by com.neondrive.player.NavState.distance.collectAsState()
     val navLimit by com.neondrive.player.NavState.limit.collectAsState()
