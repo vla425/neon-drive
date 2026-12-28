@@ -364,7 +364,16 @@ private fun CarPanel(
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
     Box(modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
-        .clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)) {
+        .clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)
+        .pointerInput(panelW, panelH) {
+            detectDragGestures(
+                onDragEnd = { onMoveEnd() },
+                onDrag = { change, drag ->
+                    change.consume()
+                    onMoveCar(carX + drag.x / panelW, carY + drag.y / panelH)
+                }
+            )
+        }) {
         CarScene(speedKmh, Modifier.fillMaxSize())
         Box(
             Modifier.align(Alignment.BottomCenter)
@@ -376,7 +385,9 @@ private fun CarPanel(
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (carFile != null) {
+            VerticalEq(Modifier.align(Alignment.CenterStart).padding(start = 8.dp).width(14.dp).height(110.dp))
+        VerticalEq(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(14.dp).height(110.dp))
+        if (carFile != null) {
                 AsyncImage(
                     model = carFile,
                     contentDescription = "Hyundai Sonata",
@@ -565,7 +576,7 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
                 Box(
-                    Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
                         .background(Color(0x22FFFFFF)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -578,8 +589,8 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("${station.first} FM", color = Color.White,
-                        fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(station.second, color = Color(0xFFA0A0B8), fontSize = 12.sp,
+                        fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(station.second, color = Color(0xFFA0A0B8), fontSize = 11.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -609,8 +620,33 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
                             tint = Color(0xFF00D4FF), modifier = Modifier.size(18.dp))
                     }
                 }
-                EqualizerBars(spectrum, Modifier.size(64.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun VerticalEq(modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "veq")
+    val phase by t.animateFloat(
+        initialValue = 0f, targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
+        label = "vp"
+    )
+    Canvas(modifier) {
+        val bars = 8
+        val gap = size.height * 0.05f
+        val bh = (size.height - gap * (bars - 1)) / bars
+        for (i in 0 until bars) {
+            val wave = 0.30f + 0.55f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.8f))
+            val y = size.height - (i + 1) * bh - i * gap
+            val hue = (phase * 40f + i * 22f) % 360f
+            drawRoundRect(
+                color = Color.hsv(hue, 0.8f, 1f).copy(alpha = 0.75f),
+                topLeft = Offset(0f, y),
+                size = Size(size.width, bh),
+                cornerRadius = CornerRadius(bh / 2f, bh / 2f)
+            )
         }
     }
 }
