@@ -162,7 +162,11 @@ fun HomeScreen(
                         Row(Modifier.weight(0.75f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.38f).fillMaxHeight())
-                            CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(0.62f).fillMaxHeight())
+                            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            VerticalEq(Modifier.width(16.dp).fillMaxHeight(0.65f))
+                            CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                            VerticalEq(Modifier.width(16.dp).fillMaxHeight(0.65f))
+                        }
                         }
                         Row(Modifier.weight(0.25f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppsCard(radioPkg, shortcuts,
@@ -180,7 +184,11 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(260.dp))
-                    CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.fillMaxWidth().height(280.dp))
+                    Row(Modifier.fillMaxWidth().height(280.dp), verticalAlignment = Alignment.CenterVertically) {
+                        VerticalEq(Modifier.width(14.dp).fillMaxHeight(0.65f))
+                        CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                        VerticalEq(Modifier.width(14.dp).fillMaxHeight(0.65f))
+                    }
                     AppsCard(radioPkg, shortcuts,
                         onPickRadio = { pickFor = "radio" },
                         onAdd = { pickFor = "add" },
@@ -385,9 +393,7 @@ private fun CarPanel(
                 },
             contentAlignment = Alignment.Center
         ) {
-            VerticalEq(Modifier.align(Alignment.CenterStart).padding(start = 8.dp).width(14.dp).height(110.dp))
-        VerticalEq(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).width(14.dp).height(110.dp))
-        if (carFile != null) {
+            if (carFile != null) {
                 AsyncImage(
                     model = carFile,
                     contentDescription = "Hyundai Sonata",
