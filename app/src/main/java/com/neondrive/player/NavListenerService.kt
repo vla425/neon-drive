@@ -14,6 +14,7 @@ object NavState {
     @Volatile var updated: Long = 0L
     @Volatile var arrow: String = ""
     @Volatile var angle: Float = 0f
+    @Volatile var raw: String = ""
 }
 
 class NavListenerService : NotificationListenerService() {
@@ -34,6 +35,7 @@ class NavListenerService : NotificationListenerService() {
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
         val all = "$title $text $big".replace('\n', ' ')
         if (all.isBlank()) return
+        NavState.raw = all
 
         val dist = Regex("(\\d+[.,]?\\d*\\s*(?:м|км))", RegexOption.IGNORE_CASE)
             .find(all)?.value

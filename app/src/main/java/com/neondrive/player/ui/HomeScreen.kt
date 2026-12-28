@@ -421,14 +421,29 @@ private fun CarPanel(
             val ang = com.neondrive.player.NavState.angle
             val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
             Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 NavArrow(ang)
                 if (dst.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(dst, color = Color(0xFF00E5FF), fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        dst,
+                        color = Color(0xFF00E5FF),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                    Text(
+                        com.neondrive.player.NavState.raw,
+                        color = Color(0xFF7CFF9B),
+                        fontSize = 8.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 220.dp)
+                    )
                     val st = com.neondrive.player.NavState.street.collectAsState().value
                     if (!st.isNullOrBlank()) {
                         Text(st, color = Color(0xFFB9B4D0), fontSize = 11.sp, maxLines = 1,
@@ -498,61 +513,34 @@ private fun CarPanel(
 }
 
 @Composable
+@Composable
 private fun NavArrow(angleDeg: Float) {
-    Canvas(Modifier.width(76.dp).height(112.dp)) {
+    Canvas(Modifier.width(84.dp).height(96.dp)) {
         val w = size.width
-        val arrowH = 78.dp.toPx()
-        val cx = w / 2f
-        val midY = arrowH * 0.50f
-        val s = 13.dp.toPx()
-        val half = 30.dp.toPx()
-        val bottom = arrowH * 0.99f
-        val R = 44.dp.toPx()
+        val h = size.height
+        val stemW = w * 0.34f
+        val hingeY = h * 0.55f
 
-        val th = Math.toRadians(angleDeg.toDouble())
-        val cxs = cx + R * kotlin.math.cos(th).toFloat()
-        val cys = midY + R * kotlin.math.sin(th).toFloat()
+        drawRect(
+            color = Color(0xFF00D8FF),
+            topLeft = Offset(w / 2 - stemW / 2, hingeY),
+            size = Size(stemW, h - hingeY)
+        )
 
-        val line = ArrayList<Offset>(64)
-        for (i in 0..9) line.add(Offset(cx, bottom + (midY - bottom) * i / 9f))
-        for (i in 1..28) {
-            val t = th * i / 28.0
-            val vx = (cx - cxs).toDouble()
-            val vy = (midY - cys).toDouble()
-            val rx = vx * kotlin.math.cos(t) - vy * kotlin.math.sin(t)
-            val ry = vx * kotlin.math.sin(t) + vy * kotlin.math.cos(t)
-            line.add(Offset((cxs + rx).toFloat(), (cys + ry).toFloat()))
+        rotate(angleDeg, pivot = Offset(w / 2, hingeY)) {
+            val headY = h * 0.26f
+            val path = Path().apply {
+                moveTo(w / 2 - stemW / 2, hingeY + stemW * 0.3f)
+                lineTo(w / 2 - stemW / 2, headY)
+                lineTo(w * 0.04f, headY)
+                lineTo(w / 2, 0f)
+                lineTo(w * 0.96f, headY)
+                lineTo(w / 2 + stemW / 2, headY)
+                lineTo(w / 2 + stemW / 2, hingeY + stemW * 0.3f)
+                close()
+            }
+            drawPath(path, Color(0xFF00D8FF))
         }
-
-        val left = ArrayList<Offset>()
-        val right = ArrayList<Offset>()
-        for (i in line.indices) {
-            val a = line[maxOf(i - 1, 0)]
-            val b = line[minOf(i + 1, line.size - 1)]
-            var tx = b.x - a.x
-            var ty = b.y - a.y
-            val len = kotlin.math.sqrt(tx * tx + ty * ty)
-            if (len < 0.0001f) continue
-            tx /= len
-            ty /= len
-            left.add(Offset(line[i].x - ty * s, line[i].y + tx * s))
-            right.add(Offset(line[i].x + ty * s, line[i].y - tx * s))
-        }
-
-        val n = line.last()
-        val dirX = kotlin.math.sin(th).toFloat()
-        val dirY = -kotlin.math.cos(th).toFloat()
-
-        val path = Path().apply {
-            moveTo(right[0].x, right[0].y)
-            for (i in 1 until right.size) lineTo(right[i].x, right[i].y)
-            lineTo(n.x - dirY * half, n.y + dirX * half)
-            lineTo(n.x + dirX * 40.dp.toPx(), n.y + dirY * 40.dp.toPx())
-            lineTo(n.x + dirY * half, n.y - dirX * half)
-            for (i in left.indices.reversed()) lineTo(left[i].x, left[i].y)
-            close()
-        }
-        drawPath(path, Color(0xFF00D8FF))
     }
 }
 
