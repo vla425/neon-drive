@@ -513,20 +513,25 @@ private fun NavArrow(angleDeg: Float) {
         val h = size.height
         val cx = w / 2
         val pivotY = h * 0.58f
-        val stroke = 8.dp.toPx()
-        drawLine(Color(0xFF00E5FF), Offset(cx, h), Offset(cx, pivotY), stroke, StrokeCap.Round)
+        val half = 24.dp.toPx()
+        val body = Path().apply {
+            moveTo(cx, h * 0.06f)
+            lineTo(cx + half, h * 0.92f)
+            lineTo(cx, h * 0.70f)
+            lineTo(cx - half, h * 0.92f)
+            close()
+        }
+        val core = Path().apply {
+            moveTo(cx, h * 0.18f)
+            lineTo(cx + half * 0.62f, h * 0.84f)
+            lineTo(cx, h * 0.70f)
+            lineTo(cx - half * 0.62f, h * 0.84f)
+            close()
+        }
         rotate(degrees = angleDeg, pivot = Offset(cx, pivotY)) {
-            val tipY = h * 0.10f
-            val headHalf = 22.dp.toPx()
-            val headDrop = 26.dp.toPx()
-            drawLine(Color(0xFF00E5FF), Offset(cx, pivotY), Offset(cx, tipY + 4.dp.toPx()),
-                stroke, StrokeCap.Round)
-            drawLine(Color(0xFF00E5FF), Offset(cx - headHalf, tipY + headDrop), Offset(cx, tipY),
-                stroke, StrokeCap.Round)
-            drawLine(Color(0xFF00E5FF), Offset(cx + headHalf, tipY + headDrop), Offset(cx, tipY),
-                stroke, StrokeCap.Round)
-            drawLine(Color(0xFF00E5FF), Offset(cx, tipY + headDrop * 0.55f), Offset(cx, tipY + headDrop * 1.45f),
-                stroke, StrokeCap.Round)
+            drawPath(body, Color(0xFF00E5FF).copy(alpha = 0.35f))
+            drawPath(body, Color(0xFF00D8FF))
+            drawPath(core, Color(0xFFB8F6FF).copy(alpha = 0.55f))
         }
     }
 }
