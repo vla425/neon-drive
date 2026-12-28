@@ -431,23 +431,15 @@ private fun CarPanel(
                         dst,
                         color = Color(0xFF00E5FF),
                         fontSize = 15.sp,
-                        lineHeight = 15.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
-                    Text(
-                        com.neondrive.player.NavState.raw,
-                        color = Color(0xFF7CFF9B),
-                        fontSize = 8.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 220.dp)
-                    )
                     val st = com.neondrive.player.NavState.street.collectAsState().value
                     if (!st.isNullOrBlank()) {
-                        Text(st, color = Color(0xFFB9B4D0), fontSize = 11.sp, lineHeight = 11.sp, maxLines = 1,
+                        Text(st, color = Color(0xFFB9B4D0), fontSize = 11.sp, lineHeight = 10.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 200.dp))
                     }
@@ -522,30 +514,19 @@ private fun NavArrow(angleDeg: Float) {
         val hingeY = h * 0.55f
         val tint = Color(0xFF00D8FF)
 
-        drawRect(
-            color = tint,
-            topLeft = Offset(w / 2 - stemW / 2, hingeY),
-            size = Size(stemW, h - hingeY)
-        )
-        drawCircle(color = tint, radius = stemW / 2f, center = Offset(w / 2, hingeY))
+        drawRect(tint, Offset(w / 2 - stemW / 2, hingeY), Size(stemW, h - hingeY))
+        drawCircle(tint, stemW / 2f, Offset(w / 2, hingeY))
 
         rotate(angleDeg, pivot = Offset(w / 2, hingeY)) {
-            val headY = h * 0.26f
-            val r = stemW * 0.45f
-            val tilt = if (angleDeg >= 0f) 1f else -1f
+            val headY = h * 0.28f
             val path = Path().apply {
-                moveTo(w / 2 - stemW / 2, hingeY + stemW * 0.3f)
-                lineTo(w / 2 - stemW / 2, headY + r)
-                quadraticBezierTo(w / 2 - stemW / 2, headY, w / 2 - stemW / 2 + r * tilt, headY)
-                lineTo(w * 0.10f, headY)
-                quadraticBezierTo(w * 0.04f, headY, w * 0.06f, headY - r * 0.6f)
-                lineTo(w / 2, r * 0.6f)
-                quadraticBezierTo(w / 2, 0f, w / 2 + r * 0.5f, r * 0.4f)
-                lineTo(w * 0.94f, headY - r * 0.6f)
-                quadraticBezierTo(w * 0.96f, headY, w * 0.90f, headY)
-                lineTo(w / 2 + stemW / 2 - r * tilt, headY)
-                quadraticBezierTo(w / 2 + stemW / 2, headY, w / 2 + stemW / 2, headY + r)
-                lineTo(w / 2 + stemW / 2, hingeY + stemW * 0.3f)
+                moveTo(w / 2 - stemW / 2, hingeY + stemW * 0.35f)
+                lineTo(w / 2 - stemW / 2, headY)
+                lineTo(w * 0.06f, headY)
+                lineTo(w / 2, 0f)
+                lineTo(w * 0.94f, headY)
+                lineTo(w / 2 + stemW / 2, headY)
+                lineTo(w / 2 + stemW / 2, hingeY + stemW * 0.35f)
                 close()
             }
             drawPath(path, tint)
