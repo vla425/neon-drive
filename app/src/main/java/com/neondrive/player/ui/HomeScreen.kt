@@ -513,7 +513,6 @@ private fun CarPanel(
 }
 
 @Composable
-@Composable
 private fun NavArrow(angleDeg: Float) {
     Canvas(Modifier.width(84.dp).height(96.dp)) {
         val w = size.width
