@@ -393,7 +393,14 @@ private fun CarPanel(
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (carFile != null) {
+            IconButton(
+            onClick = onPickCar,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp)
+        ) {
+            Icon(Icons.Default.AddPhotoAlternate, "Фото машины",
+                tint = Color(0x99FFFFFF), modifier = Modifier.size(20.dp))
+        }
+        if (carFile != null) {
                 AsyncImage(
                     model = carFile,
                     contentDescription = "Hyundai Sonata",
@@ -633,36 +640,43 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
 
 @Composable
 private fun VerticalEq(modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "veq")
-    val phase by t.animateFloat(
-        initialValue = 0f, targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
-        label = "vp"
-    )
     var amp by remember { mutableStateOf(0f) }
+    var levels by remember { mutableStateOf(FloatArray(8)) }
     LaunchedEffect(Unit) {
         while (true) {
             val snap = runCatching { com.neondrive.player.player.PlayerHolder.spectrum.snapshot() }.getOrNull()
-            val level = if (snap == null || snap.isEmpty()) 0f
-                else snap.take(18).average().toFloat().coerceIn(0f, 1f)
-            amp = (amp * 0.6f + level * 1.8f).coerceIn(0f, 1f)
-            kotlinx.coroutines.delay(60)
+            val out = FloatArray(8)
+            if (snap != null && snap.isNotEmpty()) {
+                for (i in 0 until 8) {
+                    val lo = i * snap.size / 8
+                    val hi = ((i + 1) * snap.size / 8).coerceAtMost(snap.size)
+                    var m = 0f
+                    for (k in lo until hi) if (snap[k] > m) m = snap[k]
+                    out[i] = m
+                }
+            }
+            val avg = if (out.isEmpty()) 0f else out.average().toFloat()
+            levels = out
+            amp = (amp * 0.55f + avg * 2.2f).coerceIn(0f, 1f)
+            kotlinx.coroutines.delay(50)
         }
     }
     Canvas(modifier) {
+        if (amp < 0.02f) return@Canvas
         val bars = 8
         val gap = size.height * 0.05f
-        val bh = (size.height - gap * (bars - 1)) / bars
+        val unit = (size.height - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
-            val wave = 0.22f + 0.55f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.8f))
-            val music = amp * (0.65f + 0.35f * kotlin.math.abs(kotlin.math.sin(phase * 1.7f + i * 0.6f)))
-            val v = kotlin.math.max(wave, music).coerceIn(0.10f, 1f)
-            val y = size.height - (i + 1) * bh - i * gap
-            val hue = (phase * 40f + i * 22f) % 360f
+            val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
+            val v = (live * 0.85f + amp * 0.35f).coerceIn(0f, 1f)
+            if (v < 0.03f) continue
+            val bh = unit * v
+            val y = size.height - (i + 1) * (unit + gap) + (unit - bh)
+            val hue = 190f + i * 12f
             drawRoundRect(
-                color = Color.hsv(hue, 0.8f, 1f).copy(alpha = 0.55f + 0.4f * v),
-                topLeft = Offset(0f, y + bh * (1f - v)),
-                size = Size(size.width, bh * v),
+                color = Color.hsv(hue % 360f, 0.75f, 1f).copy(alpha = (0.35f + 0.65f * v) * amp.coerceAtLeast(0.35f)),
+                topLeft = Offset(0f, y),
+                size = Size(size.width, bh),
                 cornerRadius = CornerRadius(bh / 2f, bh / 2f)
             )
         }
