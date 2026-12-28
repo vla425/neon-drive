@@ -114,12 +114,44 @@ private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notificati
         fun walk(v: android.view.View?) {
             when (v) {
                 is android.widget.TextView -> sb.append(' ').append(v.text ?: "")
+                else -> v.contentDescription?.let { sb.append(' ').append(it) }
                 is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
         }
         walk(root)
-        sb.toString()
+        (sb.toString() + " " + iconWords(ctx, n)).trim()
     } catch (e: Exception) {
         ""
+    }
+}
+
+private fun iconWords(ctx: android.content.Context, n: android.app.Notification): String {
+    val sb = StringBuilder()
+    for (rv in listOfNotNull(n.bigContentView, n.contentView)) {
+        try {
+            val f = rv.javaClass.getDeclaredField("mActions")
+            f.isAccessible = true
+            val actions = f.get(rv) as? List<*> ?: continue
+            for (a in actions) {
+                val ac = a ?: continue
+                val mf = ac.javaClass.getDeclaredField("methodName").apply { isAccessible = true }
+                if ((mf.get(ac) as? String) != "setImageResource") continue
+                val af = ac.javaClass.getDeclaredField("mArgs").apply { isAccessible = true }
+                val args = af.get(ac) as? Array<*> ?: continue
+                val id = args.getOrNull(1) as? Int ?: continue
+                sb.append(' ').append(try {
+                    ctx.resources.getResourceEntryName(id).replace('_', ' ')
+                } catch (e: Exception) { "" })
+            }
+        } catch (e: Exception) {
+        }
+    }
+    val low = sb.toString().lowercase()
+    return when {
+        low.contains("uturn") || low.contains("u turn") -> "разворот"
+        low.contains("right") -> "направо"
+        low.contains("left") -> "налево"
+        low.contains("straight") || low.contains("continue") -> "прямо"
+        else -> ""
     }
 }
