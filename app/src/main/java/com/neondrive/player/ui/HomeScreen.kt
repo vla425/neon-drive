@@ -410,7 +410,9 @@ private fun CarScene(speedKmh: Int?, modifier: Modifier) {
             androidx.compose.runtime.withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                    phase += dt * (0.15f + currentSpeed / 60f)
+                    if (currentSpeed > 0) {
+                        phase += dt * (0.25f + currentSpeed / 50f)
+                    }
                 }
                 last = now
             }
@@ -419,8 +421,8 @@ private fun CarScene(speedKmh: Int?, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val horizon = h * 0.50f
-        val cx = w * 0.58f
+        val horizon = h * 0.44f
+        val cx = w * 0.50f
         drawCircle(
             Brush.radialGradient(
                 listOf(Color(0x668A3AFF), Color(0x2200D4FF), Color.Transparent),
@@ -439,8 +441,8 @@ private fun CarScene(speedKmh: Int?, modifier: Modifier) {
                 val p2 = (p + 0.045f).coerceAtMost(1f)
                 val y1 = horizon + (h - horizon) * p * p
                 val y2 = horizon + (h - horizon) * p2 * p2
-                val x1 = cx + side * (w * 0.055f + w * 0.30f * p)
-                val x2 = cx + side * (w * 0.055f + w * 0.30f * p2)
+                val x1 = cx + side * (w * 0.015f + w * 0.33f * p)
+                val x2 = cx + side * (w * 0.015f + w * 0.33f * p2)
                 val hue = (phase * 90f + i * 26f + if (side > 0) 0f else 40f) % 360f
                 val col = Color.hsv(hue, 0.85f, 1f).copy(alpha = 0.28f + 0.55f * p)
                 drawLine(
