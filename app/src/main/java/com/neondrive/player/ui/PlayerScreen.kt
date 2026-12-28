@@ -1,8 +1,13 @@
 package com.neondrive.player.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,14 +23,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.neondrive.player.player.EqPreset
 import com.neondrive.player.player.PlayerUiState
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -37,11 +45,16 @@ fun PlayerScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
-    onOpenFile: () -> Unit,
     onOpenFolder: () -> Unit,
     onBoostChange: (Int) -> Unit,
-    onPresetChange: (EqPreset) -> Unit
+    onPresetChange: (EqPreset) -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onPlayIndex: (Int) -> Unit
 ) {
+    var showPlaylist by remember { mutableStateOf(false) }
+    BackHandler(enabled = showPlaylist) { showPlaylist = false }
+
     Box(Modifier.fillMaxSize().background(Color(0xFF05060A))) {
         AlbumBackdrop(state.albumArt)
         Column(
@@ -49,32 +62,265 @@ fun PlayerScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            TopBar(onOpenFile, onOpenFolder)
-            Spacer(Modifier.height(10.dp))
+            TopBar(onOpenFolder) { showPlaylist = true }
+            Spacer(Modifier.height(8.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val availHeight = maxHeight
                 if (maxWidth > maxHeight) {
-                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        ArtworkCard(state, Modifier.weight(1.05f).fillMaxHeight())
-                        PlayerCard(
-                            state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
-                            onBoostChange, onPresetChange, fillHeight = true,
-                            modifier = Modifier.weight(0.95f).fillMaxHeight()
-                        )
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.weight(1.1f).fillMaxHeight()) {
+                            ArtworkCard(state, Modifier.fillMaxSize())
+                            Panel(
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)
+                            ) {
+                                TrackHeader(state, compact = true)
+                                SeekBlock(state, onSeek)
+                                ControlsBlock(
+                                    state, true, onPlayPause, onNext, onPrevious,
+                                    onCycleRepeat, onToggleShuffle
+                                )
+                            }
+                        }
+                        Panel(Modifier.weight(0.9f).fillMaxHeight()) {
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                                SettingsBlock(state, fftLevels, 90.dp, onBoostChange, onPresetChange)
+                            }
+                        }
                     }
                 } else {
-                    val availHeight = maxHeight
                     Box(Modifier.fillMaxSize()) {
                         ArtworkCard(state, Modifier.fillMaxSize())
-                        PlayerCard(
-                            state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
-                            onBoostChange, onPresetChange, fillHeight = false,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
+                        Panel(
+                            Modifier.align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .padding(10.dp)
-                                .heightIn(max = availHeight - 20.dp),
-                            overlay = true
-                        )
+                                .heightIn(max = availHeight - 20.dp)
+                        ) {
+                            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                                TrackHeader(state, compact = false)
+                                SettingsBlock(state, fftLevels, 56.dp, onBoostChange, onPresetChange)
+                            }
+                            SeekBlock(state, onSeek)
+                            ControlsBlock(
+                                state, false, onPlayPause, onNext, onPrevious,
+                                onCycleRepeat, onToggleShuffle
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (showPlaylist) {
+            PlaylistPanel(state, onPlayIndex = { onPlayIndex(it) }, onClose = { showPlaylist = false })
+        }
+    }
+}
+
+@Composable
+private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(Color(0xEB0B0E18))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun TrackHeader(state: PlayerUiState, compact: Boolean) {
+    Text(state.title, color = Color.White, fontSize = if (compact) 17.sp else 22.sp,
+        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(state.artist, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun SettingsBlock(
+    state: PlayerUiState,
+    fftLevels: FloatArray,
+    eqHeight: Dp,
+    onBoostChange: (Int) -> Unit,
+    onPresetChange: (EqPreset) -> Unit
+) {
+    Spacer(Modifier.height(6.dp))
+    NeonEqualizer(
+        levels = fftLevels,
+        isPlaying = state.isPlaying,
+        modifier = Modifier.fillMaxWidth().height(eqHeight)
+    )
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        EqPreset.entries.forEach { preset ->
+            FilterChip(
+                selected = state.preset == preset,
+                onClick = { onPresetChange(preset) },
+                label = { Text(preset.label, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
+                modifier = Modifier.weight(1f).height(30.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = NeonPurple.copy(alpha = 0.65f),
+                    selectedLabelColor = Color.White,
+                    containerColor = Color.White.copy(alpha = 0.06f),
+                    labelColor = Color.White.copy(alpha = 0.65f)
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = state.preset == preset,
+                    borderColor = Color.White.copy(alpha = 0.12f),
+                    selectedBorderColor = NeonCyan.copy(alpha = 0.5f)
+                )
+            )
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("BOOST", color = NeonCyan, fontSize = 10.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Slider(
+            value = state.boostPercent.toFloat(),
+            onValueChange = { onBoostChange(it.roundToInt()) },
+            valueRange = 100f..200f,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = NeonPink,
+                activeTrackColor = NeonPink,
+                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+            )
+        )
+        Text("${state.boostPercent}%", color = Color.White, fontSize = 11.sp,
+            fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SeekBlock(state: PlayerUiState, onSeek: (Long) -> Unit) {
+    val dur = state.durationMs.toFloat().coerceAtLeast(1f)
+    Slider(
+        value = state.positionMs.toFloat().coerceAtMost(dur),
+        onValueChange = { onSeek(it.toLong()) },
+        valueRange = 0f..dur,
+        modifier = Modifier.height(32.dp),
+        colors = SliderDefaults.colors(
+            thumbColor = NeonCyan,
+            activeTrackColor = NeonCyan,
+            inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+        )
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatTime(state.positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+        Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ControlsBlock(
+    state: PlayerUiState,
+    compact: Boolean,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit
+) {
+    val small = if (compact) 44.dp else 50.dp
+    val big = if (compact) 58.dp else 72.dp
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NeonIconButton(
+            Icons.Default.Shuffle, "Вперемешку", onToggleShuffle, small,
+            if (state.shuffle) NeonCyan else Color.White.copy(alpha = 0.5f)
+        )
+        NeonIconButton(Icons.Default.SkipPrevious, "Предыдущий", onPrevious, small)
+        Box(
+            Modifier.size(big)
+                .shadow(20.dp, CircleShape, ambientColor = NeonPink)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(NeonPink, NeonPurple)))
+                .border(2.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            IconButton(onClick = onPlayPause, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = "Играть",
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+        NeonIconButton(Icons.Default.SkipNext, "Следующий", onNext, small)
+        NeonIconButton(
+            if (state.repeatMode == 1) Icons.Default.RepeatOne else Icons.Default.Repeat,
+            "Повтор", onCycleRepeat, small,
+            if (state.repeatMode == 0) Color.White.copy(alpha = 0.5f) else NeonCyan
+        )
+    }
+}
+
+@Composable
+private fun PlaylistPanel(
+    state: PlayerUiState,
+    onPlayIndex: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = max(0, state.currentIndex - 2)
+    )
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color(0xF5070912))
+            .clickable(enabled = false) {}
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(16.dp)
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Плейлист (${state.playlist.size})", color = Color.White,
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                FilledTonalIconButton(
+                    onClick = onClose,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = Color.White.copy(alpha = 0.1f),
+                        contentColor = Color.White
+                    )
+                ) { Icon(Icons.Default.Close, contentDescription = "Закрыть") }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (state.playlist.isEmpty()) {
+                Text("Список пуст. Выберите папку с музыкой.", color = Color.White.copy(alpha = 0.6f))
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                itemsIndexed(state.playlist) { index, item ->
+                    val current = index == state.currentIndex
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (current) NeonCyan.copy(alpha = 0.14f) else Color.Transparent)
+                            .clickable { onPlayIndex(index); onClose() }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.width(34.dp), contentAlignment = Alignment.CenterStart) {
+                            if (current) {
+                                Icon(Icons.Default.GraphicEq, null, tint = NeonCyan)
+                            } else {
+                                Text("${index + 1}", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp)
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = if (current) NeonCyan else Color.White,
+                                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (item.artist.isNotBlank()) {
+                                Text(item.artist, color = Color.White.copy(alpha = 0.5f),
+                                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }
@@ -112,7 +358,7 @@ private fun AlbumBackdrop(art: Any?) {
 }
 
 @Composable
-private fun TopBar(onOpenFile: () -> Unit, onOpenFolder: () -> Unit) {
+private fun TopBar(onOpenFolder: () -> Unit, onOpenPlaylist: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(10.dp).clip(CircleShape).background(NeonCyan)
@@ -123,24 +369,20 @@ private fun TopBar(onOpenFile: () -> Unit, onOpenFolder: () -> Unit) {
             letterSpacing = 2.sp, fontSize = 17.sp, maxLines = 1)
         Spacer(Modifier.weight(1f))
         FilledTonalIconButton(
+            onClick = onOpenPlaylist,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = Color.White.copy(alpha = 0.08f),
+                contentColor = NeonCyan
+            )
+        ) { Icon(Icons.Default.QueueMusic, contentDescription = "Плейлист") }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalIconButton(
             onClick = onOpenFolder,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = Color.White.copy(alpha = 0.08f),
                 contentColor = NeonPink
             )
-        ) {
-            Icon(Icons.Default.LibraryMusic, contentDescription = "Выбрать папку")
-        }
-        Spacer(Modifier.width(8.dp))
-        FilledTonalIconButton(
-            onClick = onOpenFile,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = Color.White.copy(alpha = 0.08f),
-                contentColor = NeonCyan
-            )
-        ) {
-            Icon(Icons.Default.FolderOpen, contentDescription = "Открыть файл")
-        }
+        ) { Icon(Icons.Default.FolderOpen, contentDescription = "Выбрать папку с музыкой") }
     }
 }
 
@@ -173,176 +415,24 @@ private fun ArtworkCard(state: PlayerUiState, modifier: Modifier = Modifier) {
                     modifier = Modifier.size(96.dp))
             }
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC05060A)))
-            )
-        )
-        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-            Text(state.album.ifBlank { "NOW PLAYING" }, color = NeonCyan,
-                fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(5.dp))
-            Text(state.title, color = Color.White, fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
     }
 }
 
 @Composable
-private fun PlayerCard(
-    state: PlayerUiState,
-    fftLevels: FloatArray,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onBoostChange: (Int) -> Unit,
-    onPresetChange: (EqPreset) -> Unit,
-    fillHeight: Boolean,
-    modifier: Modifier = Modifier,
-    overlay: Boolean = false
+private fun NeonIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    size: Dp = 52.dp,
+    tint: Color = Color.White
 ) {
-    val shape = RoundedCornerShape(30.dp)
-    val compact = fillHeight
-
-    val header: @Composable () -> Unit = {
-        Text(state.title, color = Color.White, fontSize = if (compact) 18.sp else 22.sp,
-            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(state.artist, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(6.dp))
-        NeonEqualizer(
-            levels = fftLevels,
-            isPlaying = state.isPlaying,
-            modifier = Modifier.fillMaxWidth().height(if (compact) 44.dp else 66.dp)
-        )
-        Spacer(Modifier.height(4.dp))
-    }
-
-    val presets: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            EqPreset.entries.forEach { preset ->
-                FilterChip(
-                    selected = state.preset == preset,
-                    onClick = { onPresetChange(preset) },
-                    label = { Text(preset.label, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.weight(1f).height(30.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = NeonPurple.copy(alpha = 0.65f),
-                        selectedLabelColor = Color.White,
-                        containerColor = Color.White.copy(alpha = 0.06f),
-                        labelColor = Color.White.copy(alpha = 0.65f)
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = state.preset == preset,
-                        borderColor = Color.White.copy(alpha = 0.12f),
-                        selectedBorderColor = NeonCyan.copy(alpha = 0.5f)
-                    )
-                )
-            }
-        }
-    }
-
-    val boost: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("BOOST", color = NeonCyan, fontSize = 10.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Slider(
-                value = state.boostPercent.toFloat(),
-                onValueChange = { onBoostChange(it.roundToInt()) },
-                valueRange = 100f..200f,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = NeonPink,
-                    activeTrackColor = NeonPink,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-                )
-            )
-            Text("${state.boostPercent}%", color = Color.White, fontSize = 11.sp,
-                fontWeight = FontWeight.Bold)
-        }
-    }
-
-    val seek: @Composable () -> Unit = {
-        Slider(
-            value = state.positionMs.toFloat().coerceAtMost(state.durationMs.toFloat().coerceAtLeast(1f)),
-            onValueChange = { onSeek(it.toLong()) },
-            valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
-            colors = SliderDefaults.colors(
-                thumbColor = NeonCyan,
-                activeTrackColor = NeonCyan,
-                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-            )
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(state.positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-            Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-        }
-    }
-
-    val buttons: @Composable () -> Unit = {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NeonIconButton(Icons.Default.SkipPrevious, "Предыдущий", onPrevious)
-            Box(
-                Modifier.size(if (compact) 60.dp else 74.dp)
-                    .shadow(24.dp, CircleShape, ambientColor = NeonPink)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(NeonPink, NeonPurple)))
-                    .border(2.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                IconButton(onClick = onPlayPause, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "Играть",
-                        tint = Color.White,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-            }
-            NeonIconButton(Icons.Default.SkipNext, "Следующий", onNext)
-        }
-    }
-
-    Column(
-        modifier
-            .clip(shape)
-            .background(Color(if (overlay) 0xEB0B0E18 else 0xF20B0E18))
-            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
-            .then(if (overlay || compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .padding(if (compact) 14.dp else 18.dp)
-    ) {
-        header()
-        if (compact) {
-            seek()
-            buttons()
-            presets()
-            boost()
-        } else {
-            presets()
-            boost()
-            seek()
-            Spacer(Modifier.height(6.dp))
-            buttons()
-        }
-    }
-}
-
-@Composable
-private fun NeonIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
-                          description: String, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(52.dp).clip(CircleShape)
+        modifier = Modifier.size(size).clip(CircleShape)
             .background(Color.White.copy(alpha = 0.07f))
             .border(1.dp, NeonCyan.copy(alpha = 0.25f), CircleShape)
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.5f))
     }
 }
 

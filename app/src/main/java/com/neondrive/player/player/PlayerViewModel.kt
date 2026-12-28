@@ -38,6 +38,8 @@ enum class EqPreset(val label: String) {
     ROCK("ROCK")
 }
 
+data class QueueItem(val title: String, val artist: String)
+
 data class PlayerUiState(
     val title: String = "NEON DRIVE",
     val artist: String = "Добавьте музыку на устройство",
@@ -50,7 +52,11 @@ data class PlayerUiState(
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val boostPercent: Int = 100,
-    val preset: EqPreset = EqPreset.FLAT
+    val preset: EqPreset = EqPreset.FLAT,
+    val repeatMode: Int = Player.REPEAT_MODE_ALL,
+    val shuffle: Boolean = false,
+    val playlist: List<QueueItem> = emptyList(),
+    val currentIndex: Int = 0
 )
 
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -63,6 +69,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var effectsSession = 0
     private var equalizer: Equalizer? = null
     private var loudness: LoudnessEnhancer? = null
+
+    private val prefs = app.getSharedPreferences("neon", Context.MODE_PRIVATE)
+    private var playlistDirty = true
 
     val spectrum = SpectrumProcessor()
 
@@ -79,6 +88,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val player: ExoPlayer = ExoPlayer.Builder(app, buildRenderers(app)).build().apply {
+        repeatMode = Player.REPEAT_MODE_ALL
         setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -94,11 +104,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             override fun onPlaybackStateChanged(playbackState: Int) = sync()
             override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
             override fun onAudioSessionIdChanged(audioSessionId: Int) = sync()
+            override fun onRepeatModeChanged(repeatMode: Int) = sync()
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = sync()
         })
     }
 
     init {
-        loadLibrary()
+        val saved = prefs.getString("last_tree", null)
+        if (saved != null) loadFolder(Uri.parse(saved), false) else loadLibrary()
         viewModelScope.launch {
             while (isActive) {
                 syncProgress()
@@ -107,7 +120,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadLibrary() {
+    fun loadLibrary(force: Boolean = false) {
+        if (!force && prefs.getString("last_tree", null) != null) return
         val resolver = getApplication<Application>().contentResolver
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
@@ -153,6 +167,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (tracks.isNotEmpty() && player.mediaItemCount == 0) {
             player.setMediaItems(tracks.map { it.toMediaItem() })
             player.prepare()
+            playlistDirty = true
             currentTrack = tracks.first()
         }
         sync()
@@ -160,7 +175,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun playPause() {
         if (player.mediaItemCount == 0) {
-            loadLibrary()
+            loadLibrary(true)
             if (player.mediaItemCount == 0) return
         }
         if (player.isPlaying) player.pause() else {
@@ -190,26 +205,58 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (tracks.none { it.uri == uri }) tracks = tracks + track
         currentTrack = track
         player.setMediaItem(track.toMediaItem())
+        playlistDirty = true
         player.prepare()
         player.play()
         sync()
     }
 
-    fun playFolder(tree: Uri) {
+    fun playFolder(tree: Uri) = loadFolder(tree, true)
+
+    private fun loadFolder(tree: Uri, autoplay: Boolean) {
         viewModelScope.launch {
             val list = withContext(Dispatchers.IO) {
                 val out = mutableListOf<Track>()
-                scanFolder(tree, DocumentsContract.getTreeDocumentId(tree), out, 0)
+                runCatching {
+                    scanFolder(tree, DocumentsContract.getTreeDocumentId(tree), out, 0)
+                }
                 out.sortedBy { it.title.lowercase() }
             }
-            if (list.isEmpty()) return@launch
+            if (list.isEmpty()) {
+                if (!autoplay) {
+                    prefs.edit().remove("last_tree").apply()
+                    loadLibrary(true)
+                }
+                return@launch
+            }
+            prefs.edit().putString("last_tree", tree.toString()).apply()
             tracks = list
             currentTrack = list.first()
             player.setMediaItems(list.map { it.toMediaItem() })
+            playlistDirty = true
             player.prepare()
-            player.play()
+            if (autoplay) player.play()
             sync()
         }
+    }
+
+    fun playIndex(index: Int) {
+        if (index !in 0 until player.mediaItemCount) return
+        player.seekTo(index, 0L)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+    }
+
+    fun cycleRepeat() {
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun toggleShuffle() {
+        player.shuffleModeEnabled = !player.shuffleModeEnabled
     }
 
     private fun scanFolder(tree: Uri, docId: String, out: MutableList<Track>, depth: Int) {
@@ -371,8 +418,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             )
             .build()
 
+    private fun buildQueue(): List<QueueItem> =
+        (0 until player.mediaItemCount).map { i ->
+            val md = player.getMediaItemAt(i).mediaMetadata
+            QueueItem(md.title?.toString() ?: "Трек ${i + 1}", md.artist?.toString() ?: "")
+        }
+
     private fun sync() {
         val track = currentTrack ?: resolveTrack(player.currentMediaItem)
+        val queue = if (playlistDirty || player.mediaItemCount != _ui.value.playlist.size) {
+            playlistDirty = false
+            buildQueue()
+        } else _ui.value.playlist
         _ui.update {
             it.copy(
                 title = track?.title ?: "NEON DRIVE",
@@ -383,7 +440,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 durationMs = player.duration.coerceAtLeast(0L),
                 audioSessionId = player.audioSessionId,
                 hasNext = player.hasNextMediaItem(),
-                hasPrevious = player.hasPreviousMediaItem()
+                hasPrevious = player.hasPreviousMediaItem(),
+                repeatMode = player.repeatMode,
+                shuffle = player.shuffleModeEnabled,
+                playlist = queue,
+                currentIndex = player.currentMediaItemIndex
             )
         }
         setupEffects(player.audioSessionId)

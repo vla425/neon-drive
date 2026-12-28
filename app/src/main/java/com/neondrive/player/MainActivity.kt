@@ -52,19 +52,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val fileLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.OpenDocument()
-                ) { uri: Uri? ->
-                    if (uri != null) {
-                        runCatching {
-                            context.contentResolver.takePersistableUriPermission(
-                                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                            )
-                        }
-                        vm.playUri(uri)
-                    }
-                }
-
                 val folderLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.OpenDocumentTree()
                 ) { uri: Uri? ->
@@ -85,10 +72,12 @@ class MainActivity : ComponentActivity() {
                     onNext = vm::next,
                     onPrevious = vm::previous,
                     onSeek = vm::seekTo,
-                    onOpenFile = { fileLauncher.launch(arrayOf("audio/*", "application/ogg")) },
                     onOpenFolder = { folderLauncher.launch(null) },
                     onBoostChange = vm::setBoost,
-                    onPresetChange = vm::setPreset
+                    onPresetChange = vm::setPreset,
+                    onCycleRepeat = vm::cycleRepeat,
+                    onToggleShuffle = vm::toggleShuffle,
+                    onPlayIndex = vm::playIndex
                 )
             }
         }
