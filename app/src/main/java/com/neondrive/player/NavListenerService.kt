@@ -112,9 +112,9 @@ private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notificati
         val root = views.apply(ctx, parent)
         val sb = StringBuilder()
         fun walk(v: android.view.View?) {
+            v?.contentDescription?.let { sb.append(' ').append(it) }
             when (v) {
                 is android.widget.TextView -> sb.append(' ').append(v.text ?: "")
-                else -> v.contentDescription?.let { sb.append(' ').append(it) }
                 is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
         }
