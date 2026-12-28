@@ -430,16 +430,16 @@ private fun CarPanel(
                     Text(
                         dst,
                         color = Color(0xFF00E5FF),
-                        fontSize = 15.sp,
-                        lineHeight = 14.sp,
+                        fontSize = 19.sp,
+                        lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                     val st = com.neondrive.player.NavState.street.collectAsState().value
                     if (!st.isNullOrBlank()) {
-                        Text(st, color = Color(0xFFB9B4D0), fontSize = 11.sp, lineHeight = 10.sp, maxLines = 1,
+                        Text(st, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 200.dp))
                     }
