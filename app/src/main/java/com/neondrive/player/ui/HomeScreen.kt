@@ -1,5 +1,7 @@
 package com.neondrive.player.ui
 
+import androidx.compose.foundation.layout.offset
+import kotlin.math.roundToInt
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -419,7 +421,7 @@ private fun CarPanel(
             val ang = com.neondrive.player.NavState.angle
             val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
             Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 52.dp),
+                Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 NavArrow(ang)
@@ -427,13 +429,19 @@ private fun CarPanel(
                     Spacer(Modifier.height(8.dp))
                     Text(dst, color = Color(0xFF00E5FF), fontSize = 15.sp,
                         fontWeight = FontWeight.Bold)
+                    val st = com.neondrive.player.NavState.street.collectAsState().value
+                    if (!st.isNullOrBlank()) {
+                        Text(st, color = Color(0xFFB9B4D0), fontSize = 11.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 200.dp))
+                    }
                 }
             }
         }
         Box(
             Modifier.align(Alignment.BottomCenter)
-                .fillMaxWidth(0.66f)
-                .fillMaxHeight(0.64f)
+                .fillMaxWidth(0.60f)
+                .fillMaxHeight(0.44f)
                 .padding(bottom = 6.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -442,10 +450,14 @@ private fun CarPanel(
                     model = carFile,
                     contentDescription = "Hyundai Sonata",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().offset {
+                        IntOffset((carX * panelW).roundToInt(), (carY * panelH).roundToInt())
+                    }
                 )
             } else {
-                CarSilhouette(Modifier.fillMaxSize())
+                CarSilhouette(Modifier.fillMaxSize().offset {
+                    IntOffset((carX * panelW).roundToInt(), (carY * panelH).roundToInt())
+                })
             }
         }
         var tick by remember { mutableStateOf(0L) }
@@ -453,27 +465,6 @@ private fun CarPanel(
             while (true) {
                 tick = System.currentTimeMillis()
                 kotlinx.coroutines.delay(1000)
-            }
-        }
-        if (com.neondrive.player.NavState.active && tick - com.neondrive.player.NavState.updated < 20000L) {
-            Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val d = com.neondrive.player.NavState.distance.value
-                    val st = com.neondrive.player.NavState.street.value
-                    if (d != null) {
-                        Text(d, color = Color.White, fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold)
-                    }
-                    if (st != null) {
-                        if (d != null) Spacer(Modifier.width(6.dp))
-                        Text(st, color = Color(0xFFB9B4D0), fontSize = 11.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 190.dp))
-                    }
-                }
             }
         }
         Text(
