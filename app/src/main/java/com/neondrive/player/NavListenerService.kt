@@ -13,7 +13,10 @@ object NavState {
     @Volatile var active: Boolean = false
     @Volatile var updated: Long = 0L
     @Volatile var arrow: String = ""
-    var angle by androidx.compose.runtime.mutableStateOf(0f)
+    private val angleState = androidx.compose.runtime.mutableStateOf(0f)
+    var angle: Float
+        get() = angleState.value
+        set(v) { angleState.value = v }
     @Volatile var raw: String = ""
 }
 
