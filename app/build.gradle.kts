@@ -5,6 +5,15 @@ plugins {
 }
 
 android {
+    signingConfigs {
+        create("stable") {
+            storeFile = file("release.jks")
+            storePassword = System.getenv("KEYSTORE_PASS") ?: "neondrive123"
+            keyAlias = "neondrive"
+            keyPassword = System.getenv("KEYSTORE_PASS") ?: "neondrive123"
+        }
+    }
+
     namespace = "com.neondrive.player"
     compileSdk = 35
 
@@ -12,8 +21,8 @@ android {
         applicationId = "com.neondrive.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 70
-        versionName = "8.0"
+        versionCode = 74
+        versionName = "8.4"
     }
 
     buildTypes {
