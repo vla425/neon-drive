@@ -33,7 +33,7 @@ class NavListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val all = "$title $text $big".replace('\n', ' ')
+        val all = ("$title $text $big " + remoteTextOf(this, n)).replace('\n', ' ')
         if (all.isBlank()) return
         NavState.raw = all
 
@@ -51,6 +51,8 @@ class NavListenerService : NotificationListenerService() {
         val dir = glyphDir ?: when {
             lower.contains("разворот") -> "uturn"
             lower.contains("налево") || lower.contains("левый") || lower.contains("левее") || lower.contains("держитесь левее") -> "left"
+            lower.contains("поверните направо") || lower.contains("съезд направо") || lower.contains("перестро") && lower.contains("прав") -> "right"
+            lower.contains("поверните налево") || lower.contains("съезд налево") || lower.contains("перестро") && lower.contains("лев") -> "left"
             lower.contains("направо") || lower.contains("правый") || lower.contains("правее") || lower.contains("держитесь правее") -> "right"
             lower.contains("turn right") -> "right"
             lower.contains("turn left") -> "left"
@@ -99,5 +101,25 @@ class NavListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         NavState.active = false
+    }
+}
+
+
+private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notification): String {
+    val views = n.bigContentView ?: n.contentView ?: return ""
+    return try {
+        val parent = android.widget.FrameLayout(ctx)
+        val root = views.apply(ctx, parent)
+        val sb = StringBuilder()
+        fun walk(v: android.view.View?) {
+            when (v) {
+                is android.widget.TextView -> sb.append(' ').append(v.text ?: "")
+                is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(root)
+        sb.toString()
+    } catch (e: Exception) {
+        ""
     }
 }
