@@ -62,16 +62,19 @@ fun PlayerScreen(
                         )
                     }
                 } else {
-                    Column(
-                        Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ArtworkCard(state, Modifier.fillMaxWidth().weight(1f))
+                    Box(Modifier.fillMaxSize()) {
+                        ArtworkCard(state, Modifier.fillMaxSize())
                         PlayerCard(
                             state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
                             onBoostChange, onPresetChange, fillHeight = false,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(10.dp)
+                                .heightIn(max = maxHeight - 20.dp),
+                            overlay = true
                         )
+                    }
                     }
                 }
             }
@@ -196,14 +199,15 @@ private fun PlayerCard(
     onBoostChange: (Int) -> Unit,
     onPresetChange: (EqPreset) -> Unit,
     fillHeight: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    overlay: Boolean = false
 ) {
     val shape = RoundedCornerShape(30.dp)
     Column(
         modifier
-            .shadow(24.dp, shape, ambientColor = NeonCyan.copy(alpha = 0.5f))
             .clip(shape)
-            .background(Color(0xE60B0E18))
+            .background(Color(if (overlay) 0xB30B0E18 else 0xE60B0E18))
+            .then(if (overlay) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
             .padding(18.dp)
     ) {
