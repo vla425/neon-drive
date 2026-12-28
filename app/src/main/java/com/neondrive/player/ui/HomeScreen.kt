@@ -437,7 +437,7 @@ private fun CarPanel(
                             .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
-                    val st = com.neondrive.player.NavState.street.collectAsState().value
+                    val st = com.neondrive.player.NavState.raw.ifBlank { "RAW_EMPTY" }
                     if (!st.isNullOrBlank()) {
                         Text(st, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
