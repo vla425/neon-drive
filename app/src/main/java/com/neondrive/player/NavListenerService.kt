@@ -13,6 +13,7 @@ object NavState {
     @Volatile var active: Boolean = false
     @Volatile var updated: Long = 0L
     @Volatile var arrow: String = ""
+    @Volatile var angle: Float = 0f
 }
 
 class NavListenerService : NotificationListenerService() {
@@ -49,6 +50,12 @@ class NavListenerService : NotificationListenerService() {
             else -> null
         }
         NavState.maneuver.value = dir ?: NavState.maneuver.value
+        NavState.angle = when (dir) {
+            "left" -> -90f
+            "right" -> 90f
+            "uturn", "finish" -> 180f
+            else -> 0f
+        }
         NavState.arrow = when (dir) {
             "left" -> "←"
             "right" -> "→"

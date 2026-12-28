@@ -480,7 +480,7 @@ private fun CarPanel(
                 Spacer(Modifier.width(8.dp))
                 Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 14.sp,
                     modifier = Modifier.padding(bottom = 12.dp))
-                if ((limit ?: navLimit) != null) {
+                if (limit != null) {
                     Spacer(Modifier.width(14.dp))
                     Box(
                         Modifier.padding(bottom = 16.dp).size(52.dp)
@@ -489,7 +489,7 @@ private fun CarPanel(
                             .border(3.dp, Color(0xFFFF3B3B), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("${limit ?: navLimit}", color = Color(0xFFFF3B3B), fontSize = 20.sp,
+                        Text("$limit", color = Color(0xFFFF3B3B), fontSize = 20.sp,
                             fontWeight = FontWeight.Bold)
                     }
                 }
