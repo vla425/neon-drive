@@ -640,7 +640,10 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
 
 @Composable
 private fun VerticalEq(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val audio = remember { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     var amp by remember { mutableStateOf(0f) }
+    var tick by remember { mutableStateOf(0f) }
     var levels by remember { mutableStateOf(FloatArray(8)) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -655,7 +658,16 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
                     out[i] = m
                 }
             }
-            val avg = if (out.isEmpty()) 0f else out.average().toFloat()
+            var avg = if (out.isEmpty()) 0f else out.average().toFloat()
+            if (avg < 0.02f && audio.isMusicActive) {
+                tick += 1f
+                val t = tick * 0.11f
+                for (i in 0 until 8) {
+                    val w = kotlin.math.abs(kotlin.math.sin(t * (0.7f + i * 0.13f) + i))
+                    out[i] = (0.25f + 0.65f * w).coerceIn(0f, 1f)
+                }
+                avg = out.average().toFloat()
+            }
             levels = out
             amp = (amp * 0.55f + avg * 2.2f).coerceIn(0f, 1f)
             kotlinx.coroutines.delay(50)
