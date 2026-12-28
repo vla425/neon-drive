@@ -1,0 +1,263 @@
+package com.neondrive.player.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.neondrive.player.player.PlayerUiState
+import com.neondrive.player.player.Track
+import kotlin.math.roundToLong
+
+@Composable
+fun PlayerScreen(
+    state: PlayerUiState,
+    fftLevels: FloatArray,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onOpenFile: () -> Unit
+) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF05060A))) {
+        AlbumBackdrop(state.albumArt)
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
+            TopBar(onOpenFile)
+            Spacer(Modifier.height(10.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                if (maxWidth > maxHeight) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        ArtworkCard(state, Modifier.weight(1.08f).fillMaxHeight())
+                        PlayerCard(state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
+                            Modifier.weight(0.92f).fillMaxHeight())
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ArtworkCard(state, Modifier.fillMaxWidth().weight(1f))
+                        PlayerCard(state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
+                            Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumBackdrop(art: Any?) {
+    Box(Modifier.fillMaxSize()) {
+        if (art != null) {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(38.dp)
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xE605060A),
+                        Color(0x9905060A),
+                        Color(0xF205060A)
+                    )
+                )
+            )
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x3300F5FF), Color.Transparent),
+                    radius = 900f
+                )
+            )
+        )
+    }
+}
+
+@Composable
+private fun TopBar(onOpenFile: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(10.dp).clip(CircleShape)
+                .background(NeonCyan)
+                .shadow(16.dp, CircleShape, ambientColor = NeonCyan)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text("NEON DRIVE", color = Color.White, fontWeight = FontWeight.Black,
+            letterSpacing = 3.sp, fontSize = 18.sp)
+        Spacer(Modifier.width(12.dp))
+        Text("CAR AUDIO", color = NeonCyan.copy(alpha = 0.75f),
+            fontSize = 10.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.weight(1f))
+        Text("MEDIA3 • HI-RES", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+        Spacer(Modifier.width(14.dp))
+        FilledTonalIconButton(
+            onClick = onOpenFile,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = Color.White.copy(alpha = 0.08f),
+                contentColor = NeonCyan
+            )
+        ) {
+            Icon(Icons.Default.FolderOpen, contentDescription = "Открыть файл")
+        }
+    }
+}
+
+@Composable
+private fun ArtworkCard(state: PlayerUiState, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(30.dp)
+    Box(
+        modifier
+            .shadow(28.dp, shape, ambientColor = NeonPurple, spotColor = NeonCyan)
+            .clip(shape)
+            .background(Color(0xFF0B0E18))
+            .border(
+                1.2.dp,
+                Brush.linearGradient(listOf(NeonCyan, NeonPurple, NeonPink, NeonCyan)),
+                shape
+            )
+    ) {
+        if (state.albumArt != null) {
+            AsyncImage(
+                model = state.albumArt,
+                contentDescription = "Обложка альбома",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(listOf(Color(0xFF101426), Color(0xFF1A0B2E)))
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.MusicNote, null, tint = NeonCyan.copy(alpha = 0.65f),
+                    modifier = Modifier.size(96.dp))
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC05060A)))
+            )
+        )
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(22.dp)
+        ) {
+            Text(state.album.ifBlank { "NOW PLAYING" }, color = NeonCyan,
+                fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(state.title, color = Color.White, fontSize = 25.sp,
+                fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun PlayerCard(
+    state: PlayerUiState,
+    fftLevels: FloatArray,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(30.dp)
+    Column(
+        modifier
+            .shadow(24.dp, shape, ambientColor = NeonCyan.copy(alpha = 0.5f))
+            .clip(shape)
+            .background(Color(0xE60B0E18))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
+            .padding(22.dp)
+    ) {
+        Text(state.title, color = Color.White, fontSize = 23.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(state.artist, color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(12.dp))
+        NeonEqualizer(
+            levels = fftLevels,
+            isPlaying = state.isPlaying,
+            modifier = Modifier.fillMaxWidth().height(70.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Slider(
+            value = state.positionMs.toFloat().coerceAtMost(state.durationMs.toFloat().coerceAtLeast(1f)),
+            onValueChange = { onSeek(it.toLong()) },
+            valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
+            colors = SliderColors(
+                thumbColor = NeonCyan,
+                activeTrackColor = NeonCyan,
+                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+            )
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatTime(state.positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+            Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NeonIconButton(Icons.Default.SkipPrevious, "Предыдущий", onPrevious)
+            Box(
+                Modifier.size(74.dp).shadow(24.dp, CircleShape, ambientColor = NeonPink)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(NeonPink, NeonPurple)))
+                    .border(2.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                IconButton(onClick = onPlayPause, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "Играть",
+                        tint = Color.White,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+            }
+            NeonIconButton(Icons.Default.SkipNext, "Следующий", onNext)
+        }
+    }
+}
+
+@Composable
+private fun NeonIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector,
+                          description: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(56.dp).clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, NeonCyan.copy(alpha = 0.25f), CircleShape)
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(30.dp))
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    if (ms <= 0) return "0:00"
+    val total = (ms / 1000f).roundToLong()
+    return "%d:%02d".format(total / 60, total % 60)
+}
