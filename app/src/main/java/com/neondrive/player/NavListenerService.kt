@@ -33,7 +33,7 @@ class NavListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val all = cleanNav("$title $text $big " + remoteTextOf(this, n) + " " + extrasTextOf(n))
+        val all = cleanNav("$title $text $big " + remoteTextOf(this, n) + " " + extrasTextOf(n) + " " + maneuverTextOf(this, n))
         if (all.isBlank()) return
         NavState.raw = all
 
@@ -155,4 +155,40 @@ private fun extrasTextOf(n: android.app.Notification): String {
     val ticker = n.tickerText
     if (ticker != null) sb.append(' ').append(ticker.toString())
     return sb.toString()
+}
+
+private fun maneuverTextOf(ctx: android.content.Context, n: android.app.Notification): String {
+    val sb = StringBuilder()
+    val layouts = listOfNotNull(n.bigContentView, n.contentView)
+    for (rv in layouts) {
+        try {
+            val f = rv.javaClass.getDeclaredField("mActions")
+            f.isAccessible = true
+            val actions = f.get(rv) as? List<*> ?: continue
+            for (a in actions) {
+                val ac = a ?: continue
+                val mf = ac.javaClass.getDeclaredField("methodName").apply { isAccessible = true }
+                val method = mf.get(ac) as? String ?: continue
+                if (method != "setImageResource") continue
+                val af = ac.javaClass.getDeclaredField("mArgs").apply { isAccessible = true }
+                val args = af.get(ac) as? Array<*> ?: continue
+                val id = args.getOrNull(1) as? Int ?: continue
+                val name = try {
+                    ctx.resources.getResourceEntryName(id)
+                } catch (e: Exception) {
+                    ""
+                }
+                if (name.isNotEmpty()) sb.append(' ').append(name.replace('_', ' '))
+            }
+        } catch (e: Exception) {
+        }
+    }
+    val low = sb.toString().lowercase()
+    return when {
+        low.contains("uturn") || low.contains("u turn") || low.contains("sharp") && low.contains("left") -> "разворот"
+        low.contains("right") -> "направо"
+        low.contains("left") -> "налево"
+        low.contains("straight") || low.contains("continue") -> "прямо"
+        else -> ""
+    }
 }
