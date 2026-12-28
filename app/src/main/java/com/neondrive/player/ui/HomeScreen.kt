@@ -508,31 +508,82 @@ private fun CarPanel(
 
 @Composable
 private fun NavArrow(angleDeg: Float) {
-    Canvas(Modifier.width(64.dp).height(110.dp)) {
+    Canvas(Modifier.width(88.dp).height(132.dp)) {
         val w = size.width
-        val h = size.height
-        val cx = w / 2
-        val pivotY = h * 0.58f
-        val half = 24.dp.toPx()
-        val body = Path().apply {
-            moveTo(cx, h * 0.06f)
-            lineTo(cx + half, h * 0.92f)
-            lineTo(cx, h * 0.70f)
-            lineTo(cx - half, h * 0.92f)
+        val arrowH = 96.dp.toPx()
+        val cx = w / 2f
+        val midY = arrowH * 0.50f
+        val s = 13.dp.toPx()
+        val half = 30.dp.toPx()
+        val bottom = arrowH * 0.99f
+        val R = 44.dp.toPx()
+
+        val th = Math.toRadians(angleDeg.toDouble())
+        val cxs = cx + R * kotlin.math.cos(th).toFloat()
+        val cys = midY + R * kotlin.math.sin(th).toFloat()
+
+        val line = ArrayList<Offset>(64)
+        for (i in 0..9) line.add(Offset(cx, bottom + (midY - bottom) * i / 9f))
+        for (i in 1..28) {
+            val t = th * i / 28.0
+            val vx = (cx - cxs).toDouble()
+            val vy = (midY - cys).toDouble()
+            val rx = vx * kotlin.math.cos(t) - vy * kotlin.math.sin(t)
+            val ry = vx * kotlin.math.sin(t) + vy * kotlin.math.cos(t)
+            line.add(Offset((cxs + rx).toFloat(), (cys + ry).toFloat()))
+        }
+
+        val left = ArrayList<Offset>()
+        val right = ArrayList<Offset>()
+        for (i in line.indices) {
+            val a = line[maxOf(i - 1, 0)]
+            val b = line[minOf(i + 1, line.size - 1)]
+            var tx = b.x - a.x
+            var ty = b.y - a.y
+            val len = kotlin.math.sqrt(tx * tx + ty * ty)
+            if (len < 0.0001f) continue
+            tx /= len
+            ty /= len
+            left.add(Offset(line[i].x - ty * s, line[i].y + tx * s))
+            right.add(Offset(line[i].x + ty * s, line[i].y - tx * s))
+        }
+
+        val n = line.last()
+        val dirX = kotlin.math.sin(th).toFloat()
+        val dirY = -kotlin.math.cos(th).toFloat()
+
+        val path = Path().apply {
+            moveTo(right[0].x, right[0].y)
+            for (i in 1 until right.size) lineTo(right[i].x, right[i].y)
+            lineTo(n.x - dirY * half, n.y + dirX * half)
+            lineTo(n.x + dirX * 40.dp.toPx(), n.y + dirY * 40.dp.toPx())
+            lineTo(n.x + dirY * half, n.y - dirX * half)
+            for (i in left.indices.reversed()) lineTo(left[i].x, left[i].y)
             close()
         }
-        val core = Path().apply {
-            moveTo(cx, h * 0.18f)
-            lineTo(cx + half * 0.62f, h * 0.84f)
-            lineTo(cx, h * 0.70f)
-            lineTo(cx - half * 0.62f, h * 0.84f)
+        drawPath(path, Color(0xFF00D8FF))
+
+        val sy = arrowH + 26.dp.toPx()
+        val sw = 17.dp.toPx()
+        val sign = Path().apply {
+            moveTo(cx, sy - sw)
+            lineTo(cx + sw, sy + sw * 0.7f)
+            lineTo(cx - sw, sy + sw * 0.7f)
             close()
         }
-        rotate(degrees = angleDeg, pivot = Offset(cx, pivotY)) {
-            drawPath(body, Color(0xFF00E5FF).copy(alpha = 0.35f))
-            drawPath(body, Color(0xFF00D8FF))
-            drawPath(core, Color(0xFFB8F6FF).copy(alpha = 0.55f))
+        drawPath(sign, Color.White)
+        drawPath(sign, Color(0xFFE53935),
+            style = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round))
+
+        val railTop = sy - sw * 0.55f
+        val railBot = sy + sw * 0.45f
+        for (i in -1..1) {
+            val rx = cx + i * 5.dp.toPx()
+            drawLine(Color(0xFF111111), Offset(rx, railTop), Offset(rx, railBot),
+                strokeWidth = 2.dp.toPx())
         }
+        drawLine(Color(0xFF111111), Offset(cx - 9.dp.toPx(), railBot),
+            Offset(cx + 9.dp.toPx(), railBot), strokeWidth = 2.dp.toPx())
     }
 }
 
