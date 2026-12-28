@@ -509,15 +509,6 @@ private fun CarPanel(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, Color(0xFF8A5CFF), CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    Text("3D", color = Color(0xFFB9A6FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("TEYES", color = Color(0xFF7C7C96), fontSize = 11.sp)
-            }
         }
     }
 }
