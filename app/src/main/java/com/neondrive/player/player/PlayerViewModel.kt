@@ -1,6 +1,14 @@
 package com.neondrive.player.player
 
 import android.app.Application
+import android.content.Context
+import android.provider.DocumentsContract
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.ContentUris
 import android.media.MediaMetadataRetriever
 import android.media.audiofx.Equalizer
@@ -56,7 +64,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var equalizer: Equalizer? = null
     private var loudness: LoudnessEnhancer? = null
 
-    val player: ExoPlayer = ExoPlayer.Builder(app).build().apply {
+    val spectrum = SpectrumProcessor()
+
+    private fun buildRenderers(context: Context) = object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioTrackPlaybackParams: Boolean
+        ): AudioSink? =
+            DefaultAudioSink.Builder(context)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf<AudioProcessor>(spectrum))
+                .build()
+    }
+
+    val player: ExoPlayer = ExoPlayer.Builder(app, buildRenderers(app)).build().apply {
         setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -173,6 +195,59 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         sync()
     }
 
+    fun playFolder(tree: Uri) {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                val out = mutableListOf<Track>()
+                scanFolder(tree, DocumentsContract.getTreeDocumentId(tree), out, 0)
+                out.sortedBy { it.title.lowercase() }
+            }
+            if (list.isEmpty()) return@launch
+            tracks = list
+            currentTrack = list.first()
+            player.setMediaItems(list.map { it.toMediaItem() })
+            player.prepare()
+            player.play()
+            sync()
+        }
+    }
+
+    private fun scanFolder(tree: Uri, docId: String, out: MutableList<Track>, depth: Int) {
+        if (depth > 6) return
+        val resolver = getApplication<Application>().contentResolver
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+        val exts = setOf("mp3","flac","m4a","aac","ogg","oga","opus","wav","wma","ape","alac","aiff","aif","mka","amr","mid","wv","dsf")
+        runCatching {
+            resolver.query(
+                children,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+                ), null, null, null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0)
+                    val name = c.getString(1) ?: continue
+                    val mime = c.getString(2) ?: ""
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        scanFolder(tree, id, out, depth + 1)
+                    } else if (mime.startsWith("audio/") ||
+                        name.substringAfterLast('.', "").lowercase() in exts) {
+                        out += Track(
+                            uri = DocumentsContract.buildDocumentUriUsingTree(tree, id),
+                            title = name.substringBeforeLast('.'),
+                            artist = "Неизвестный исполнитель",
+                            album = "",
+                            durationMs = 0L,
+                            albumArt = null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun setBoost(percent: Int) {
         val value = percent.coerceIn(100, 200)
         _ui.update { it.copy(boostPercent = value) }
@@ -274,8 +349,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun resolveTrack(item: MediaItem?): Track? {
         if (item == null) return null
         val uri = item.localConfiguration?.uri ?: return null
-        tracks.firstOrNull { it.uri == uri }?.let { return it }
-        return currentTrack?.takeIf { it.uri == uri } ?: buildTrackFromUri(uri)
+        val known = tracks.firstOrNull { it.uri == uri }
+        if (known != null && known.albumArt != null) return known
+        val rich = buildTrackFromUri(uri)
+        val merged = if (known != null) rich.copy(
+            title = if (known.title.isNotBlank() && rich.title == (uri.lastPathSegment?.substringAfterLast('/') ?: "")) known.title else rich.title
+        ) else rich
+        if (known != null) tracks = tracks.map { if (it.uri == uri) merged else it }
+        return merged
     }
 
     private fun Track.toMediaItem(): MediaItem =

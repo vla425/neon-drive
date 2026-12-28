@@ -38,13 +38,14 @@ fun PlayerScreen(
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
     onOpenFile: () -> Unit,
+    onOpenFolder: () -> Unit,
     onBoostChange: (Int) -> Unit,
     onPresetChange: (EqPreset) -> Unit
 ) {
     Box(Modifier.fillMaxSize().background(Color(0xFF05060A))) {
         AlbumBackdrop(state.albumArt)
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-            TopBar(onOpenFile)
+            TopBar(onOpenFile, onOpenFolder)
             Spacer(Modifier.height(10.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 if (maxWidth > maxHeight) {
@@ -105,7 +106,7 @@ private fun AlbumBackdrop(art: Any?) {
 }
 
 @Composable
-private fun TopBar(onOpenFile: () -> Unit) {
+private fun TopBar(onOpenFile: () -> Unit, onOpenFolder: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(10.dp).clip(CircleShape).background(NeonCyan)
@@ -113,13 +114,18 @@ private fun TopBar(onOpenFile: () -> Unit) {
         )
         Spacer(Modifier.width(10.dp))
         Text("NEON DRIVE", color = Color.White, fontWeight = FontWeight.Black,
-            letterSpacing = 3.sp, fontSize = 18.sp)
-        Spacer(Modifier.width(12.dp))
-        Text("CAR AUDIO", color = NeonCyan.copy(alpha = 0.75f),
-            fontSize = 10.sp, letterSpacing = 2.sp)
+            letterSpacing = 2.sp, fontSize = 17.sp, maxLines = 1)
         Spacer(Modifier.weight(1f))
-        Text("MEDIA3 • HI-RES", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-        Spacer(Modifier.width(14.dp))
+        FilledTonalIconButton(
+            onClick = onOpenFolder,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = Color.White.copy(alpha = 0.08f),
+                contentColor = NeonPink
+            )
+        ) {
+            Icon(Icons.Default.LibraryMusic, contentDescription = "Выбрать папку")
+        }
+        Spacer(Modifier.width(8.dp))
         FilledTonalIconButton(
             onClick = onOpenFile,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
