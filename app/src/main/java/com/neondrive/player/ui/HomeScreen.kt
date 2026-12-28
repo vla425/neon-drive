@@ -651,10 +651,10 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
             var avg = if (out.isEmpty()) 0f else out.average().toFloat()
             if (avg < 0.02f && audio.isMusicActive) {
                 tick += 1f
-                val t = tick * 0.11f
+                val t = tick * 0.13f
                 for (i in 0 until 8) {
-                    val w = kotlin.math.abs(kotlin.math.sin(t * (0.7f + i * 0.13f) + i))
-                    out[i] = (0.25f + 0.65f * w).coerceIn(0f, 1f)
+                    val w = kotlin.math.abs(kotlin.math.sin(t * (0.6f + i * 0.11f) + i))
+                    out[i] = (0.2f + 0.75f * w).coerceIn(0f, 1f)
                 }
                 avg = out.average().toFloat()
             }
@@ -666,21 +666,23 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         if (amp < 0.02f) return@Canvas
         val bars = 8
-        val gap = size.height * 0.05f
-        val unit = (size.height - gap * (bars - 1)) / bars
+        val cells = 10
+        val gap = size.height * 0.03f
+        val unit = (size.height - gap * (cells - 1)) / cells
         for (i in 0 until bars) {
             val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
-            val v = (live * 0.75f * amp + amp * 0.25f).coerceIn(0f, 1f)
-            if (v < 0.03f) continue
-            val bh = unit * v
-            val y = size.height - (i + 1) * (unit + gap) + (unit - bh)
-            val hue = 190f + i * 12f
-            drawRoundRect(
-                color = Color.hsv(hue % 360f, 0.75f, 1f).copy(alpha = (0.35f + 0.65f * v) * amp.coerceAtLeast(0.35f)),
-                topLeft = Offset(0f, y),
-                size = Size(size.width, bh),
-                cornerRadius = CornerRadius(bh / 2f, bh / 2f)
-            )
+            val v = (live * 0.8f * amp + amp * 0.2f).coerceIn(0f, 1f)
+            val filled = (v * cells + 0.35f).toInt().coerceIn(0, cells)
+            for (c in 0 until filled) {
+                val y = size.height - (c + 1) * (unit + gap)
+                val hue = (c * 34f + i * 8f) % 360f
+                drawRoundRect(
+                    color = Color.hsv(hue, 0.85f, 1f).copy(alpha = (0.45f + 0.55f * (c + 1f) / cells) * amp.coerceAtLeast(0.3f)),
+                    topLeft = Offset(0f, y),
+                    size = Size(size.width, unit),
+                    cornerRadius = CornerRadius(unit / 2.4f, unit / 2.4f)
+                )
+            }
         }
     }
 }
