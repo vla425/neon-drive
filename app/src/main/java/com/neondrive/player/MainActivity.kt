@@ -22,8 +22,16 @@ import com.neondrive.player.ui.NeonCarTheme
 import com.neondrive.player.ui.PlayerScreen
 
 class MainActivity : ComponentActivity() {
+    private val speedTracker by lazy { SpeedTracker(this) }
+
+    override fun onStart() {
+        super.onStart()
+        speedTracker.start()
+    }
+
     override fun onStop() {
         super.onStop()
+        speedTracker.stop()
         runCatching { PlayerHolder.viewModel(application).persist() }
     }
 
@@ -40,32 +48,37 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 var fftLevels by remember { mutableStateOf(FloatArray(SpectrumProcessor.BANDS)) }
 
-                val notifLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
-                ) { }
+                var speed by remember { mutableStateOf<Int?>(null) }
 
-                fun askNotifications() {
-                    if (Build.VERSION.SDK_INT >= 33 &&
-                        ContextCompat.checkSelfPermission(
-                            context, Manifest.permission.POST_NOTIFICATIONS
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-
-                val permissionLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
+                val permsLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestMultiplePermissions()
                 ) {
                     vm.loadLibrary()
-                    askNotifications()
+                    speedTracker.start()
                 }
 
                 LaunchedEffect(Unit) {
-                    val audioPerm = if (Build.VERSION.SDK_INT >= 33)
-                        Manifest.permission.READ_MEDIA_AUDIO
-                    else Manifest.permission.READ_EXTERNAL_STORAGE
-                    if (ContextCompat.checkSelfPermission(context, audioPerm)
-                        != PackageManager.PERMISSION_GRANTED
-                    ) permissionLauncher.launch(audioPerm) else askNotifications()
+                    val wanted = buildList {
+                        add(
+                            if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                            else Manifest.permission.READ_EXTERNAL_STORAGE
+                        )
+                        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                        add(Manifest.permission.ACCESS_FINE_LOCATION)
+                        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    }
+                    val missing = wanted.filter {
+                        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missing.isNotEmpty()) permsLauncher.launch(missing.toTypedArray())
+                    else speedTracker.start()
+                }
+
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        speed = speedTracker.current()
+                        kotlinx.coroutines.delay(500)
+                    }
                 }
 
                 LaunchedEffect(Unit) {
@@ -91,6 +104,7 @@ class MainActivity : ComponentActivity() {
                 PlayerScreen(
                     state = state,
                     fftLevels = fftLevels,
+                    speedKmh = speed,
                     onPlayPause = vm::playPause,
                     onNext = vm::next,
                     onPrevious = vm::previous,

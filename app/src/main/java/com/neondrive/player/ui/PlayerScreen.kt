@@ -41,6 +41,7 @@ import kotlin.math.roundToLong
 fun PlayerScreen(
     state: PlayerUiState,
     fftLevels: FloatArray,
+    speedKmh: Int?,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -53,7 +54,11 @@ fun PlayerScreen(
     onPlayIndex: (Int) -> Unit
 ) {
     var showPlaylist by remember { mutableStateOf(false) }
-    BackHandler(enabled = showPlaylist) { showPlaylist = false }
+    var showApps by remember { mutableStateOf(false) }
+    BackHandler(enabled = showPlaylist || showApps) {
+        showPlaylist = false
+        showApps = false
+    }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF05060A))) {
         AlbumBackdrop(state.albumArt)
@@ -62,7 +67,7 @@ fun PlayerScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            TopBar(onOpenFolder) { showPlaylist = true }
+            TopBar(speedKmh, { showApps = true }, onOpenFolder) { showPlaylist = true }
             Spacer(Modifier.height(8.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val availHeight = maxHeight
@@ -110,6 +115,7 @@ fun PlayerScreen(
                 }
             }
         }
+        if (showApps) AppsPanel(onClose = { showApps = false })
         if (showPlaylist) {
             PlaylistPanel(state, onPlayIndex = { onPlayIndex(it) }, onClose = { showPlaylist = false })
         }
@@ -358,23 +364,33 @@ private fun AlbumBackdrop(art: Any?) {
 }
 
 @Composable
-private fun TopBar(onOpenFolder: () -> Unit, onOpenPlaylist: () -> Unit) {
+private fun TopBar(
+    speedKmh: Int?,
+    onOpenApps: () -> Unit,
+    onOpenFolder: () -> Unit,
+    onOpenPlaylist: () -> Unit
+) {
+    val btn = IconButtonDefaults.filledTonalIconButtonColors(
+        containerColor = Color.White.copy(alpha = 0.08f),
+        contentColor = NeonCyan
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(10.dp).clip(CircleShape).background(NeonCyan)
-                .shadow(16.dp, CircleShape, ambientColor = NeonCyan)
-        )
-        Spacer(Modifier.width(10.dp))
-        Text("NEON DRIVE", color = Color.White, fontWeight = FontWeight.Black,
-            letterSpacing = 2.sp, fontSize = 17.sp, maxLines = 1)
+        FilledTonalIconButton(onClick = onOpenApps, colors = btn) {
+            Icon(Icons.Default.Apps, contentDescription = "Приложения")
+        }
         Spacer(Modifier.weight(1f))
-        FilledTonalIconButton(
-            onClick = onOpenPlaylist,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = Color.White.copy(alpha = 0.08f),
-                contentColor = NeonCyan
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                speedKmh?.toString() ?: "--",
+                color = NeonCyan, fontSize = 30.sp, fontWeight = FontWeight.Black,
+                lineHeight = 30.sp, maxLines = 1
             )
-        ) { Icon(Icons.Default.QueueMusic, contentDescription = "Плейлист") }
+            Text("км/ч", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp, letterSpacing = 1.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        FilledTonalIconButton(onClick = onOpenPlaylist, colors = btn) {
+            Icon(Icons.Default.QueueMusic, contentDescription = "Плейлист")
+        }
         Spacer(Modifier.width(8.dp))
         FilledTonalIconButton(
             onClick = onOpenFolder,
