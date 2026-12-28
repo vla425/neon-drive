@@ -3,6 +3,7 @@ package com.neondrive.player.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import android.app.role.RoleManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +102,7 @@ fun HomeScreen(
         )
     ) {
         NeonGlowBackdrop()
+        DefaultLauncherPrompt()
         BoxWithConstraints(
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -129,12 +132,12 @@ fun HomeScreen(
                         }
                     )
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.weight(0.70f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(0.66f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.38f).fillMaxHeight())
                             CarPanel(speedKmh, now, Modifier.weight(0.62f).fillMaxHeight())
                         }
-                        Row(Modifier.weight(0.30f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(0.34f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppsCard(radioPkg, shortcuts,
                                 onPickRadio = { pickFor = "radio" },
                                 onAdd = { pickFor = "add" },
@@ -354,15 +357,15 @@ private fun CarScene(modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val horizon = h * 0.58f
+        val horizon = h * 0.56f
+        val cx = w * 0.56f
         drawCircle(
             Brush.radialGradient(
-                listOf(Color(0x668A3AFF), Color.Transparent),
-                center = Offset(w * 0.55f, horizon), radius = w * 0.42f
+                listOf(Color(0x708A3AFF), Color(0x2200D4FF), Color.Transparent),
+                center = Offset(cx, horizon), radius = w * 0.46f
             ),
-            radius = w * 0.42f, center = Offset(w * 0.55f, horizon)
+            radius = w * 0.46f, center = Offset(cx, horizon)
         )
-        val cx = w * 0.55f
         for (i in 0..8) {
             val t = i / 8f
             val y = horizon + (h - horizon) * t * t
@@ -376,65 +379,148 @@ private fun CarScene(modifier: Modifier) {
                 strokeWidth = 1f
             )
         }
-        val carW = w * 0.52f
-        val carH = h * 0.30f
+        val carW = w * 0.60f
+        val carH = h * 0.36f
         val left = cx - carW / 2
-        val top = horizon - carH * 0.55f
+        val top = horizon - carH * 0.50f
+        fun px(f: Float) = left + carW * f
+        fun py(f: Float) = top + carH * f
+
+        drawOval(
+            Brush.radialGradient(
+                listOf(Color(0x99000000), Color.Transparent),
+                center = Offset(cx, py(0.92f)), radius = carW * 0.55f
+            ),
+            topLeft = Offset(px(-0.02f), py(0.80f)),
+            size = Size(carW * 1.04f, carH * 0.24f)
+        )
         val body = Path().apply {
-            moveTo(left + carW * 0.10f, top + carH * 0.72f)
-            lineTo(left + carW * 0.16f, top + carH * 0.28f)
-            lineTo(left + carW * 0.30f, top + carH * 0.10f)
-            lineTo(left + carW * 0.70f, top + carH * 0.10f)
-            lineTo(left + carW * 0.84f, top + carH * 0.28f)
-            lineTo(left + carW * 0.90f, top + carH * 0.72f)
-            lineTo(left + carW * 0.80f, top + carH * 0.85f)
-            lineTo(left + carW * 0.20f, top + carH * 0.85f)
+            moveTo(px(0.05f), py(0.68f))
+            lineTo(px(0.07f), py(0.40f))
+            lineTo(px(0.13f), py(0.30f))
+            lineTo(px(0.19f), py(0.28f))
+            lineTo(px(0.24f), py(0.14f))
+            lineTo(px(0.33f), py(0.06f))
+            lineTo(px(0.67f), py(0.06f))
+            lineTo(px(0.76f), py(0.14f))
+            lineTo(px(0.81f), py(0.28f))
+            lineTo(px(0.87f), py(0.30f))
+            lineTo(px(0.93f), py(0.40f))
+            lineTo(px(0.95f), py(0.68f))
+            lineTo(px(0.92f), py(0.83f))
+            lineTo(px(0.08f), py(0.83f))
             close()
         }
         drawPath(body, Brush.verticalGradient(
-            listOf(Color(0xFF1B1B33), Color(0xFF0B0B18)),
-            startY = top, endY = top + carH
+            listOf(Color(0xFF2A2A45), Color(0xFF1B1B31), Color(0xFF0C0C1A)),
+            startY = py(0.06f), endY = py(0.86f)
         ))
+        drawPath(body, Color(0x662E2E50), style = Stroke(width = 2f))
+
         val glass = Path().apply {
-            moveTo(left + carW * 0.24f, top + carH * 0.30f)
-            lineTo(left + carW * 0.33f, top + carH * 0.16f)
-            lineTo(left + carW * 0.67f, top + carH * 0.16f)
-            lineTo(left + carW * 0.76f, top + carH * 0.30f)
+            moveTo(px(0.25f), py(0.27f))
+            lineTo(px(0.31f), py(0.15f))
+            lineTo(px(0.69f), py(0.15f))
+            lineTo(px(0.75f), py(0.27f))
             close()
         }
-        drawPath(glass, Color(0xFF060612))
+        drawPath(glass, Brush.verticalGradient(
+            listOf(Color(0xFF141428), Color(0xFF05050E)),
+            startY = py(0.15f), endY = py(0.27f)
+        ))
+        drawLine(Color(0x33FFFFFF), Offset(px(0.34f), py(0.16f)), Offset(px(0.42f), py(0.26f)), strokeWidth = 2f)
+
+        drawLine(Color(0x55202040), Offset(px(0.12f), py(0.48f)), Offset(px(0.88f), py(0.48f)), strokeWidth = 3f)
         drawRoundRect(
-            brush = Brush.horizontalGradient(listOf(Color(0xFF7A0018), Color(0xFFFF0040), Color(0xFF7A0018))),
-            topLeft = Offset(left + carW * 0.06f, top + carH * 0.40f),
-            size = Size(carW * 0.88f, carH * 0.075f),
-            cornerRadius = CornerRadius(carH * 0.04f)
+            Brush.verticalGradient(listOf(Color(0xFF3A3A5C), Color(0xFF202036))),
+            topLeft = Offset(px(0.06f), py(0.36f)),
+            size = Size(carW * 0.88f, carH * 0.16f),
+            cornerRadius = CornerRadius(carH * 0.05f)
+        )
+        drawRoundRect(
+            Color(0xFF141428),
+            topLeft = Offset(px(0.28f), py(0.36f)),
+            size = Size(carW * 0.44f, carH * 0.10f),
+            cornerRadius = CornerRadius(carH * 0.03f)
+        )
+        drawOval(
+            Brush.horizontalGradient(listOf(Color(0xFFFF0040), Color(0xFF8A0020))),
+            topLeft = Offset(px(0.08f), py(0.40f)),
+            size = Size(carW * 0.22f, carH * 0.075f)
+        )
+        drawOval(
+            Brush.horizontalGradient(listOf(Color(0xFF8A0020), Color(0xFFFF0040))),
+            topLeft = Offset(px(0.70f), py(0.40f)),
+            size = Size(carW * 0.22f, carH * 0.075f)
+        )
+        drawRoundRect(
+            Color(0xFFFF0040),
+            topLeft = Offset(px(0.13f), py(0.405f)),
+            size = Size(carW * 0.12f, carH * 0.055f),
+            cornerRadius = CornerRadius(carH * 0.02f)
+        )
+        drawRoundRect(
+            Color(0xFFFF0040),
+            topLeft = Offset(px(0.75f), py(0.405f)),
+            size = Size(carW * 0.12f, carH * 0.055f),
+            cornerRadius = CornerRadius(carH * 0.02f)
         )
         drawLine(
-            Color(0x88FF0040),
-            Offset(left + carW * 0.10f, top + carH * 0.44f),
-            Offset(left + carW * 0.90f, top + carH * 0.44f),
-            strokeWidth = 10f
+            Color(0x99FF0040),
+            Offset(px(0.10f), py(0.44f)),
+            Offset(px(0.90f), py(0.44f)),
+            strokeWidth = 14f
         )
+
+        drawRoundRect(
+            Color(0xFF0A0A14),
+            topLeft = Offset(px(0.05f), py(0.70f)),
+            size = Size(carW * 0.90f, carH * 0.09f),
+            cornerRadius = CornerRadius(carH * 0.04f)
+        )
+
         drawRoundRect(
             Color(0xFF0E0E1C),
-            topLeft = Offset(left + carW * 0.38f, top + carH * 0.64f),
+            topLeft = Offset(px(0.38f), py(0.64f)),
             size = Size(carW * 0.24f, carH * 0.11f),
-            cornerRadius = CornerRadius(carH * 0.015f)
+            cornerRadius = CornerRadius(carH * 0.012f)
+        )
+        drawRoundRect(
+            Color(0xFF2A2A44),
+            topLeft = Offset(px(0.38f), py(0.64f)),
+            size = Size(carW * 0.24f, carH * 0.11f),
+            cornerRadius = CornerRadius(carH * 0.012f),
+            style = Stroke(width = 1.5f)
         )
         drawContext.canvas.nativeCanvas.apply {
             val paint = android.graphics.Paint().apply {
                 color = android.graphics.Color.WHITE
-                textSize = carH * 0.052f
+                textSize = carH * 0.055f
                 textAlign = android.graphics.Paint.Align.CENTER
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
-            drawText("TEYES", left + carW * 0.50f, top + carH * 0.725f, paint)
+            drawText("TEYES", px(0.50f), py(0.72f), paint)
         }
-        listOf(0.30f, 0.70f).forEach { fx ->
-            drawCircle(Color(0xFF1A1A2E), radius = carH * 0.055f,
-                center = Offset(left + carW * fx, top + carH * 0.87f))
-            drawCircle(Color(0xFF33334D), radius = carH * 0.03f,
-                center = Offset(left + carW * fx, top + carH * 0.87f))
+
+        listOf(0.22f, 0.78f).forEach { fx ->
+            drawRoundRect(
+                Color(0x33FFFFFF),
+                topLeft = Offset(px(fx - 0.04f), py(0.74f)),
+                size = Size(carW * 0.08f, carH * 0.025f),
+                cornerRadius = CornerRadius(carH * 0.01f)
+            )
+        }
+        listOf(0.26f, 0.74f).forEach { fx ->
+            drawOval(
+                Color(0xFF1A1A2E),
+                topLeft = Offset(px(fx - 0.05f), py(0.80f)),
+                size = Size(carW * 0.10f, carH * 0.055f)
+            )
+            drawOval(
+                Color(0xFF6A6A8A),
+                topLeft = Offset(px(fx - 0.035f), py(0.815f)),
+                size = Size(carW * 0.07f, carH * 0.032f)
+            )
         }
     }
 }
@@ -453,9 +539,9 @@ private fun AppsCard(
     Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
         .padding(horizontal = 12.dp, vertical = 8.dp)) {
         Column(Modifier.fillMaxSize()) {
-            Text("Application", color = Color(0xFFA0A0B8), fontSize = 10.sp)
-            Spacer(Modifier.height(6.dp))
-            LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Text("Application", color = Color(0xFFA0A0B8), fontSize = 9.sp)
+            Spacer(Modifier.height(2.dp))
+            LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 item {
                     val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
@@ -502,12 +588,12 @@ private fun AppTile(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (bitmap != null) {
-            Image(bitmap, contentDescription = label, modifier = Modifier.size(40.dp))
+            Image(bitmap, contentDescription = label, modifier = Modifier.size(34.dp))
         } else {
-            Icon(vector, contentDescription = label, tint = Color(0xFF00D4FF), modifier = Modifier.size(36.dp))
+            Icon(vector, contentDescription = label, tint = Color(0xFF00D4FF), modifier = Modifier.size(32.dp))
         }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Color(0xFFA0A0B8), fontSize = 10.sp, maxLines = 1,
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = Color(0xFFA0A0B8), fontSize = 9.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -568,5 +654,51 @@ private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
                 cornerRadius = CornerRadius(bw / 2)
             )
         }
+    }
+}
+
+@Composable
+private fun DefaultLauncherPrompt() {
+    val ctx = LocalContext.current
+    var asked by remember { mutableStateOf(false) }
+    val isDefault by remember {
+        mutableStateOf(
+            ctx.packageManager.resolveActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+            )?.activityInfo?.packageName == ctx.packageName
+        )
+    }
+    var show by remember { mutableStateOf(!isDefault) }
+
+    if (show && !asked) {
+        AlertDialog(
+            onDismissRequest = { show = false },
+            title = { Text("Сделать главным экраном?") },
+            text = { Text("Неон Кар Лаунчер может запускаться сразу при включении магнитолы вместо штатного рабочего стола.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    asked = true
+                    show = false
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val rm = ctx.getSystemService(RoleManager::class.java)
+                            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                                ctx.startActivity(rm.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                            } else {
+                                ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        } else {
+                            ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                }) { Text("Выбрать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { asked = true; show = false }) { Text("Позже") }
+            }
+        )
     }
 }
