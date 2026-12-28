@@ -32,6 +32,7 @@ import android.app.role.RoleManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -97,8 +98,18 @@ fun HomeScreen(
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
+    val navMan by com.neondrive.player.NavState.maneuver.collectAsState()
+    val navDist by com.neondrive.player.NavState.distance.collectAsState()
+    val navLimit by com.neondrive.player.NavState.limit.collectAsState()
     var carX by remember { mutableStateOf(prefs.getFloat("car_x", 0f)) }
     var carY by remember { mutableStateOf(prefs.getFloat("car_y", 0f)) }
+    var limit by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            limit = com.neondrive.player.SpeedLimitProvider.current(context)
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
@@ -164,7 +175,7 @@ fun HomeScreen(
                                 Modifier.weight(0.38f).fillMaxHeight())
                             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
-                            CarPanel(speedKmh, now, carFile, carX, carY, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                            CarPanel(speedKmh, now, carFile, carX, carY, NavState.limit, navMan, navDist, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
                             VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
                         }
                         }
@@ -186,7 +197,7 @@ fun HomeScreen(
                         Modifier.fillMaxWidth().height(260.dp))
                     Row(Modifier.fillMaxWidth().height(280.dp), verticalAlignment = Alignment.CenterVertically) {
                         VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
-                        CarPanel(speedKmh, now, carFile, carX, carY, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                        CarPanel(speedKmh, now, carFile, carX, carY, NavState.limit, navMan, navDist, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
                         VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
                     }
                     AppsCard(radioPkg, shortcuts,
@@ -363,6 +374,7 @@ private fun CarPanel(
     carFile: File?,
     carX: Float,
     carY: Float,
+    limit: Int?,
     onMoveCar: (Float, Float) -> Unit,
     onMoveEnd: () -> Unit,
     onPickCar: () -> Unit,
@@ -386,6 +398,17 @@ private fun CarPanel(
             )
         }) {
         CarScene(speedKmh, Modifier.fillMaxSize())
+        if (NavState.active) {
+            Icon(
+                Icons.Default.ArrowUpward,
+                contentDescription = "Манёвр",
+                tint = Color(0xFF00E5FF),
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(top = 96.dp)
+                    .size(44.dp)
+                    .rotate(NavState.angle)
+            )
+        }
         Box(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth(0.66f)
@@ -404,6 +427,47 @@ private fun CarPanel(
                 CarSilhouette(Modifier.fillMaxSize())
             }
         }
+        var tick by remember { mutableStateOf(0L) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                tick = System.currentTimeMillis()
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+        if (com.neondrive.player.NavState.active && tick - com.neondrive.player.NavState.updated < 20000L) {
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    Icons.Default.Navigation,
+                    contentDescription = "Манёвр",
+                    tint = Color(0xFF00E5FF),
+                    modifier = Modifier.size(40.dp).rotate(
+                        when (com.neondrive.player.NavState.arrow) {
+                            "←" -> -90f
+                            "→" -> 90f
+                            "↺", "⚑" -> 180f
+                            else -> 0f
+                        }
+                    )
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val d = com.neondrive.player.NavState.distance.value
+                    val st = com.neondrive.player.NavState.street.value
+                    if (d != null) {
+                        Text(d, color = Color.White, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                    if (st != null) {
+                        if (d != null) Spacer(Modifier.width(6.dp))
+                        Text(st, color = Color(0xFFB9B4D0), fontSize = 11.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 190.dp))
+                    }
+                }
+            }
+        }
         Text(
             SimpleDateFormat("HH:mm", Locale.getDefault()).format(now),
             color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold,
@@ -416,6 +480,19 @@ private fun CarPanel(
                 Spacer(Modifier.width(8.dp))
                 Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 14.sp,
                     modifier = Modifier.padding(bottom = 12.dp))
+                if ((limit ?: navLimit) != null) {
+                    Spacer(Modifier.width(14.dp))
+                    Box(
+                        Modifier.padding(bottom = 16.dp).size(52.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x33FF3B3B))
+                            .border(3.dp, Color(0xFFFF3B3B), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("${limit ?: navLimit}", color = Color(0xFFFF3B3B), fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
