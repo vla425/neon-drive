@@ -163,9 +163,9 @@ fun HomeScreen(
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.38f).fillMaxHeight())
                             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            VerticalEq(Modifier.width(16.dp).fillMaxHeight(0.65f))
-                            CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
-                            VerticalEq(Modifier.width(16.dp).fillMaxHeight(0.65f))
+                            VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
+                            CarPanel(speedKmh, now, carFile, carX, carY, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                            VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
                         }
                         }
                         Row(Modifier.weight(0.25f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -185,9 +185,9 @@ fun HomeScreen(
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(260.dp))
                     Row(Modifier.fillMaxWidth().height(280.dp), verticalAlignment = Alignment.CenterVertically) {
-                        VerticalEq(Modifier.width(14.dp).fillMaxHeight(0.65f))
-                        CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
-                        VerticalEq(Modifier.width(14.dp).fillMaxHeight(0.65f))
+                        VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
+                        CarPanel(speedKmh, now, carFile, carX, carY, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                        VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
                     }
                     AppsCard(radioPkg, shortcuts,
                         onPickRadio = { pickFor = "radio" },
@@ -378,7 +378,7 @@ private fun CarPanel(
                 onDragEnd = { onMoveEnd() },
                 onDrag = { change, drag ->
                     change.consume()
-                    onMoveCar(carX + drag.x / panelW, carY + drag.y / panelH)
+                    onMoveCar(drag.x / panelW, drag.y / panelH)
                 }
             )
         }) {
@@ -645,7 +645,7 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
             val snap = runCatching { com.neondrive.player.player.PlayerHolder.spectrum.snapshot() }.getOrNull()
             val level = if (snap == null || snap.isEmpty()) 0f
                 else snap.take(18).average().toFloat().coerceIn(0f, 1f)
-            amp = amp * 0.7f + level * 0.3f
+            amp = (amp * 0.6f + level * 1.8f).coerceIn(0f, 1f)
             kotlinx.coroutines.delay(60)
         }
     }
@@ -654,8 +654,8 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
         val gap = size.height * 0.05f
         val bh = (size.height - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
-            val wave = 0.18f + 0.42f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.8f))
-            val music = amp * (0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(phase * 1.7f + i * 0.6f)))
+            val wave = 0.22f + 0.55f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.8f))
+            val music = amp * (0.65f + 0.35f * kotlin.math.abs(kotlin.math.sin(phase * 1.7f + i * 0.6f)))
             val v = kotlin.math.max(wave, music).coerceIn(0.10f, 1f)
             val y = size.height - (i + 1) * bh - i * gap
             val hue = (phase * 40f + i * 22f) % 360f
