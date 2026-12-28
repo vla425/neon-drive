@@ -114,7 +114,9 @@ class MainActivity : ComponentActivity() {
                     onNext = vm::next,
                     onPrevious = vm::previous,
                     onSeek = vm::seekTo,
-                    onOpenFile = { fileLauncher.launch(arrayOf("audio/*")) }
+                    onOpenFile = { fileLauncher.launch(arrayOf("audio/*")) },
+                    onBoostChange = vm::setBoost,
+                    onPresetChange = vm::setPreset
                 )
             }
         }
