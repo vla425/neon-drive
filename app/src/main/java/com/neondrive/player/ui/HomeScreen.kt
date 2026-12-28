@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -414,15 +416,19 @@ private fun CarPanel(
         }) {
         CarScene(speedKmh, Modifier.fillMaxSize())
         if (com.neondrive.player.NavState.active) {
-            Icon(
-                Icons.Default.ArrowUpward,
-                contentDescription = "Манёвр",
-                tint = Color(0xFF00E5FF),
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(top = 96.dp)
-                    .size(44.dp)
-                    .rotate(com.neondrive.player.NavState.angle)
-            )
+            val ang by com.neondrive.player.NavState.angle.collectAsState()
+            val dst by com.neondrive.player.NavState.distance.collectAsState()
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 74.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NavArrow(ang)
+                if (dst.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(dst, color = Color(0xFF00E5FF), fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
         }
         Box(
             Modifier.align(Alignment.BottomCenter)
@@ -509,6 +515,34 @@ private fun CarPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NavArrow(angleDeg: Float) {
+    Canvas(Modifier.width(58.dp).height(76.dp)) {
+        val w = size.width
+        val h = size.height
+        val lane = 11f
+        drawRoundRect(
+            color = Color(0xFF00E5FF),
+            topLeft = Offset(w / 2 - lane / 2, h * 0.55f),
+            size = Size(lane, h * 0.42f),
+            cornerRadius = CornerRadius(lane / 2, lane / 2)
+        )
+        rotate(degrees = angleDeg, pivot = Offset(w / 2, h * 0.55f)) {
+            val shaft = Path().apply {
+                moveTo(w / 2, h * 0.55f)
+                lineTo(w / 2, h * 0.30f)
+            }
+            drawPath(shaft, Color(0xFF00E5FF), style = Stroke(width = lane, cap = StrokeCap.Round))
+            val head = Path().apply {
+                moveTo(w / 2 - 15.dp.toPx(), h * 0.34f)
+                lineTo(w / 2, h * 0.08f)
+                lineTo(w / 2 + 15.dp.toPx(), h * 0.34f)
+            }
+            drawPath(head, Color(0xFF00E5FF), style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }
