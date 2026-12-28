@@ -33,7 +33,7 @@ class NavListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val all = ("$title $text $big " + remoteTextOf(this, n)).replace('\n', ' ')
+        val all = cleanNav("$title $text $big " + remoteTextOf(this, n))
         if (all.isBlank()) return
         NavState.raw = all
 
@@ -122,4 +122,21 @@ private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notificati
     } catch (e: Exception) {
         ""
     }
+}
+
+
+private fun cleanNav(raw: String): String {
+    val parts = raw.split("•", "|", "\n", "  ")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    val out = LinkedHashSet<String>()
+    for (p in parts) {
+        if (Regex("^\\d{1,2}:\\d{2}").containsMatchIn(p)) continue
+        if (p.contains("прибыт", true) || p.contains("прибут", true)) continue
+        if (p.contains("маршрут", true) && p.contains(":", false)) continue
+        out.add(p)
+    }
+    var res = out.joinToString(" ")
+    res = res.replace(Regex("(.{8,}?)\\1+"), "$1")
+    return res
 }
