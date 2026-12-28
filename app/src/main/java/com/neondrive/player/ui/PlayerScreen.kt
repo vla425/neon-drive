@@ -203,26 +203,23 @@ private fun PlayerCard(
     overlay: Boolean = false
 ) {
     val shape = RoundedCornerShape(30.dp)
-    Column(
-        modifier
-            .clip(shape)
-            .background(Color(if (overlay) 0xB30B0E18 else 0xE60B0E18))
-            .then(if (overlay) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
-            .padding(18.dp)
-    ) {
-        Text(state.title, color = Color.White, fontSize = 22.sp,
+    val compact = fillHeight
+
+    val header: @Composable () -> Unit = {
+        Text(state.title, color = Color.White, fontSize = if (compact) 18.sp else 22.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(state.artist, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         NeonEqualizer(
             levels = fftLevels,
             isPlaying = state.isPlaying,
-            modifier = Modifier.fillMaxWidth().height(if (fillHeight) 56.dp else 66.dp)
+            modifier = Modifier.fillMaxWidth().height(if (compact) 44.dp else 66.dp)
         )
         Spacer(Modifier.height(4.dp))
+    }
 
+    val presets: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             EqPreset.entries.forEach { preset ->
                 FilterChip(
@@ -245,7 +242,9 @@ private fun PlayerCard(
                 )
             }
         }
+    }
 
+    val boost: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("BOOST", color = NeonCyan, fontSize = 10.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -263,7 +262,9 @@ private fun PlayerCard(
             Text("${state.boostPercent}%", color = Color.White, fontSize = 11.sp,
                 fontWeight = FontWeight.Bold)
         }
+    }
 
+    val seek: @Composable () -> Unit = {
         Slider(
             value = state.positionMs.toFloat().coerceAtMost(state.durationMs.toFloat().coerceAtLeast(1f)),
             onValueChange = { onSeek(it.toLong()) },
@@ -278,15 +279,17 @@ private fun PlayerCard(
             Text(formatTime(state.positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
             Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
         }
-        Spacer(if (fillHeight) Modifier.weight(1f) else Modifier.height(10.dp))
+    }
+
+    val buttons: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             NeonIconButton(Icons.Default.SkipPrevious, "Предыдущий", onPrevious)
             Box(
-                Modifier.size(if (fillHeight) 66.dp else 74.dp)
+                Modifier.size(if (compact) 60.dp else 74.dp)
                     .shadow(24.dp, CircleShape, ambientColor = NeonPink)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(NeonPink, NeonPurple)))
@@ -303,6 +306,29 @@ private fun PlayerCard(
                 }
             }
             NeonIconButton(Icons.Default.SkipNext, "Следующий", onNext)
+        }
+    }
+
+    Column(
+        modifier
+            .clip(shape)
+            .background(Color(if (overlay) 0xEB0B0E18 else 0xF20B0E18))
+            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
+            .then(if (overlay || compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(if (compact) 14.dp else 18.dp)
+    ) {
+        header()
+        if (compact) {
+            seek()
+            buttons()
+            presets()
+            boost()
+        } else {
+            presets()
+            boost()
+            seek()
+            Spacer(Modifier.height(6.dp))
+            buttons()
         }
     }
 }
