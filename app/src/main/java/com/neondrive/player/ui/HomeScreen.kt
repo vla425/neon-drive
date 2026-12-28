@@ -70,7 +70,7 @@ internal fun launchPackage(ctx: Context, pkg: String) {
 fun HomeScreen(
     state: PlayerUiState,
     speedKmh: Int?,
-    spectrum: FloatArray,
+    spectrum: FloatArray = FloatArray(6),
     radioPkg: String?,
     shortcuts: List<String>,
     onPlayPause: () -> Unit,
@@ -543,12 +543,20 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
 
 @Composable
 private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "eq")
+    val phase by t.animateFloat(
+        initialValue = 0f, targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "phase"
+    )
     Canvas(modifier) {
         val bars = 6
         val gap = size.width * 0.08f
         val bw = (size.width - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
-            val v = if (i < levels.size) levels[i].coerceIn(0.05f, 1f) else 0.05f
+            val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
+            val wave = 0.35f + 0.35f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.9f))
+            val v = kotlin.math.max(live, wave).coerceIn(0.08f, 1f)
             val bh = size.height * v
             drawRoundRect(
                 brush = Brush.verticalGradient(
