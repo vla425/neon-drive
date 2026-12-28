@@ -596,8 +596,8 @@ private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifie
                 Column(Modifier.weight(1f)) {
                     Text("${station.first} FM", color = Color.White,
                         fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(station.second, color = Color(0xFFA0A0B8), fontSize = 11.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(station.second, color = Color(0xFFA0A0B8), fontSize = 10.sp,
+                        maxLines = 2, lineHeight = 11.sp, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
@@ -636,21 +636,33 @@ private fun VerticalEq(modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "veq")
     val phase by t.animateFloat(
         initialValue = 0f, targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
         label = "vp"
     )
+    var amp by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val snap = runCatching { com.neondrive.player.player.PlayerHolder.spectrum.snapshot() }.getOrNull()
+            val level = if (snap == null || snap.isEmpty()) 0f
+                else snap.take(18).average().toFloat().coerceIn(0f, 1f)
+            amp = amp * 0.7f + level * 0.3f
+            kotlinx.coroutines.delay(60)
+        }
+    }
     Canvas(modifier) {
         val bars = 8
         val gap = size.height * 0.05f
         val bh = (size.height - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
-            val wave = 0.30f + 0.55f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.8f))
+            val wave = 0.18f + 0.42f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.8f))
+            val music = amp * (0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(phase * 1.7f + i * 0.6f)))
+            val v = kotlin.math.max(wave, music).coerceIn(0.10f, 1f)
             val y = size.height - (i + 1) * bh - i * gap
             val hue = (phase * 40f + i * 22f) % 360f
             drawRoundRect(
-                color = Color.hsv(hue, 0.8f, 1f).copy(alpha = 0.75f),
-                topLeft = Offset(0f, y),
-                size = Size(size.width, bh),
+                color = Color.hsv(hue, 0.8f, 1f).copy(alpha = 0.55f + 0.4f * v),
+                topLeft = Offset(0f, y + bh * (1f - v)),
+                size = Size(size.width, bh * v),
                 cornerRadius = CornerRadius(bh / 2f, bh / 2f)
             )
         }
