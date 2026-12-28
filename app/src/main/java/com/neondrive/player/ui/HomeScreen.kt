@@ -553,28 +553,6 @@ private fun NavArrow(angleDeg: Float) {
             close()
         }
         drawPath(path, Color(0xFF00D8FF))
-
-        val sy = arrowH + 26.dp.toPx()
-        val sw = 17.dp.toPx()
-        val sign = Path().apply {
-            moveTo(cx, sy - sw)
-            lineTo(cx + sw, sy + sw * 0.7f)
-            lineTo(cx - sw, sy + sw * 0.7f)
-            close()
-        }
-        drawPath(sign, Color.White)
-        drawPath(sign, Color(0xFFE53935),
-            style = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round))
-
-        val railTop = sy - sw * 0.55f
-        val railBot = sy + sw * 0.45f
-        for (i in -1..1) {
-            val rx = cx + i * 5.dp.toPx()
-            drawLine(Color(0xFF111111), Offset(rx, railTop), Offset(rx, railBot),
-                strokeWidth = 2.dp.toPx())
-        }
-        drawLine(Color(0xFF111111), Offset(cx - 9.dp.toPx(), railBot),
-            Offset(cx + 9.dp.toPx(), railBot), strokeWidth = 2.dp.toPx())
     }
 }
 
