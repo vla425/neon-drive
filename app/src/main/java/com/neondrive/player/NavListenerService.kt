@@ -112,9 +112,12 @@ private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notificati
         val root = views.apply(ctx, parent)
         val sb = StringBuilder()
         fun walk(v: android.view.View?) {
-            when (v) {
-                is android.widget.TextView -> sb.append(' ').append(v.text ?: "")
-                is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            if (v == null) return
+            val desc = v.contentDescription
+            if (desc != null) sb.append(' ').append(desc.toString())
+            if (v is android.widget.TextView) sb.append(' ').append(v.text ?: "")
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
         }
         walk(root)
@@ -122,20 +125,4 @@ private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notificati
     } catch (e: Exception) {
         ""
     }
-}
-
-
-private fun cleanNav(raw: String): String {
-    val parts = raw.replace('\n', ' ').split('•', '|')
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-    val seen = ArrayList<String>()
-    for (part in parts) if (!seen.contains(part)) seen.add(part)
-    var res = seen.joinToString(" ")
-    var i = 0
-    while (i + 16 <= res.length) {
-        val blk = res.substring(i, i + 16)
-        if (res.contains(blk + blk)) res = res.replace(blk + blk, blk) else i++
-    }
-    return res
 }
