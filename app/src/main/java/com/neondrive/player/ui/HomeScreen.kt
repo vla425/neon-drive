@@ -175,7 +175,7 @@ fun HomeScreen(
                                 Modifier.weight(0.38f).fillMaxHeight())
                             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
-                            CarPanel(speedKmh, now, carFile, carX, carY, NavState.limit, navMan, navDist, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                            CarPanel(speedKmh, now, carFile, carX, carY, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
                             VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
                         }
                         }
@@ -197,7 +197,7 @@ fun HomeScreen(
                         Modifier.fillMaxWidth().height(260.dp))
                     Row(Modifier.fillMaxWidth().height(280.dp), verticalAlignment = Alignment.CenterVertically) {
                         VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
-                        CarPanel(speedKmh, now, carFile, carX, carY, NavState.limit, navMan, navDist, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                        CarPanel(speedKmh, now, carFile, carX, carY, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
                         VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
                     }
                     AppsCard(radioPkg, shortcuts,
@@ -398,7 +398,7 @@ private fun CarPanel(
             )
         }) {
         CarScene(speedKmh, Modifier.fillMaxSize())
-        if (NavState.active) {
+        if (com.neondrive.player.NavState.active) {
             Icon(
                 Icons.Default.ArrowUpward,
                 contentDescription = "Манёвр",
@@ -406,7 +406,7 @@ private fun CarPanel(
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(top = 96.dp)
                     .size(44.dp)
-                    .rotate(NavState.angle)
+                    .rotate(com.neondrive.player.NavState.angle)
             )
         }
         Box(
