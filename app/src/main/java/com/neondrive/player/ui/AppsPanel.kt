@@ -43,8 +43,20 @@ fun AppsPanel(
         value = withContext(Dispatchers.Default) {
             val pm = ctx.packageManager
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            pm.queryIntentActivities(intent, 0)
+            var found = pm.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_ALL)
+            if (found.isEmpty()) {
+                found = pm.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
+                    .mapNotNull { ai ->
+                        pm.getLaunchIntentForPackage(ai.packageName)?.let { li ->
+                            android.content.pm.ResolveInfo().apply {
+                                activityInfo = pm.getActivityInfo(li.component!!, 0)
+                            }
+                        }
+                    }
+            }
+            found
                 .filter { it.activityInfo.packageName != ctx.packageName }
+                .distinctBy { it.activityInfo.packageName }
                 .distinctBy { it.activityInfo.packageName }
                 .map {
                     AppEntry(
