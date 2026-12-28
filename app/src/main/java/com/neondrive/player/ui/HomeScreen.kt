@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.combinedClickable
 import java.io.File
 import android.net.Uri
 import android.os.Build
@@ -359,7 +358,9 @@ private fun CarPanel(
                 .fillMaxWidth(0.66f)
                 .fillMaxHeight(0.64f)
                 .padding(bottom = 6.dp)
-                .combinedClickable(onClick = {}, onLongClick = onPickCar),
+                 .pointerInput(Unit) {
+                    detectTapGestures(onLongPress = { onPickCar() })
+                },
             contentAlignment = Alignment.Center
         ) {
             if (carFile != null) {
