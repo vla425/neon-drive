@@ -33,7 +33,7 @@ class NavListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val all = cleanNav("$title $text $big " + remoteTextOf(this, n))
+        val all = cleanNav("$title $text $big " + remoteTextOf(this, n) + " " + extrasTextOf(n))
         if (all.isBlank()) return
         NavState.raw = all
 
@@ -138,4 +138,21 @@ private fun cleanNav(raw: String): String {
         if (out.none { it.equals(p, ignoreCase = true) }) out.add(p)
     }
     return out.joinToString(" ").take(180)
+}
+
+private fun extrasTextOf(n: android.app.Notification): String {
+    val sb = StringBuilder()
+    val ex = n.extras ?: return ""
+    for (key in ex.keySet()) {
+        val v = ex.get(key)
+        if (v is CharSequence) sb.append(' ').append(v.toString())
+        if (v is Array<*>) for (e in v) if (e is CharSequence) sb.append(' ').append(e.toString())
+    }
+    for (a in n.actions ?: emptyArray()) {
+        val t = a.title
+        if (t != null) sb.append(' ').append(t.toString())
+    }
+    val ticker = n.tickerText
+    if (ticker != null) sb.append(' ').append(ticker.toString())
+    return sb.toString()
 }
