@@ -44,7 +44,11 @@ fun PlayerScreen(
 ) {
     Box(Modifier.fillMaxSize().background(Color(0xFF05060A))) {
         AlbumBackdrop(state.albumArt)
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Column(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
             TopBar(onOpenFile, onOpenFolder)
             Spacer(Modifier.height(10.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -59,16 +63,15 @@ fun PlayerScreen(
                     }
                 } else {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        ArtworkCard(state, Modifier.fillMaxWidth().aspectRatio(1f))
+                        ArtworkCard(state, Modifier.fillMaxWidth().weight(1f))
                         PlayerCard(
                             state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
                             onBoostChange, onPresetChange, fillHeight = false,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
