@@ -40,10 +40,16 @@ class NavListenerService : NotificationListenerService() {
         NavState.distance.value = dist
 
         val lower = all.lowercase()
-        val dir = when {
+        val glyphDir = when {
+            all.contains("\u21B0") || all.contains("\u2B05") || all.contains("\u2190") -> "left"
+            all.contains("\u21B1") || all.contains("\u27A1") || all.contains("\u2192") -> "right"
+            all.contains("\u21BA") || all.contains("\u27F2") -> "uturn"
+            else -> null
+        }
+        val dir = glyphDir ?: when {
             lower.contains("разворот") -> "uturn"
-            lower.contains("налево") || lower.contains("левый") -> "left"
-            lower.contains("направо") || lower.contains("правый") -> "right"
+            lower.contains("налево") || lower.contains("левый") || lower.contains("левее") || lower.contains("держитесь левее") -> "left"
+            lower.contains("направо") || lower.contains("правый") || lower.contains("правее") || lower.contains("держитесь правее") -> "right"
             lower.contains("turn right") -> "right"
             lower.contains("turn left") -> "left"
             lower.contains("u-turn") -> "uturn"

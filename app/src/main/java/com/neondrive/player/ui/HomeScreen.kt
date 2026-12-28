@@ -499,9 +499,9 @@ private fun CarPanel(
 
 @Composable
 private fun NavArrow(angleDeg: Float) {
-    Canvas(Modifier.width(88.dp).height(132.dp)) {
+    Canvas(Modifier.width(76.dp).height(112.dp)) {
         val w = size.width
-        val arrowH = 96.dp.toPx()
+        val arrowH = 78.dp.toPx()
         val cx = w / 2f
         val midY = arrowH * 0.50f
         val s = 13.dp.toPx()
