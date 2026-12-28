@@ -3,8 +3,10 @@ package com.neondrive.player.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -22,8 +24,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.neondrive.player.player.EqPreset
 import com.neondrive.player.player.PlayerUiState
-import com.neondrive.player.player.Track
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 @Composable
@@ -34,25 +37,37 @@ fun PlayerScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
-    onOpenFile: () -> Unit
+    onOpenFile: () -> Unit,
+    onBoostChange: (Int) -> Unit,
+    onPresetChange: (EqPreset) -> Unit
 ) {
     Box(Modifier.fillMaxSize().background(Color(0xFF05060A))) {
         AlbumBackdrop(state.albumArt)
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
             TopBar(onOpenFile)
             Spacer(Modifier.height(10.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 if (maxWidth > maxHeight) {
-                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        ArtworkCard(state, Modifier.weight(1.08f).fillMaxHeight())
-                        PlayerCard(state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
-                            Modifier.weight(0.92f).fillMaxHeight())
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        ArtworkCard(state, Modifier.weight(1.05f).fillMaxHeight())
+                        PlayerCard(
+                            state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
+                            onBoostChange, onPresetChange, fillHeight = true,
+                            modifier = Modifier.weight(0.95f).fillMaxHeight()
+                        )
                     }
                 } else {
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        ArtworkCard(state, Modifier.fillMaxWidth().weight(1f))
-                        PlayerCard(state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
-                            Modifier.fillMaxWidth())
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        ArtworkCard(state, Modifier.fillMaxWidth().aspectRatio(1f))
+                        PlayerCard(
+                            state, fftLevels, onPlayPause, onNext, onPrevious, onSeek,
+                            onBoostChange, onPresetChange, fillHeight = false,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
@@ -74,11 +89,7 @@ private fun AlbumBackdrop(art: Any?) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(
-                        Color(0xE605060A),
-                        Color(0x9905060A),
-                        Color(0xF205060A)
-                    )
+                    listOf(Color(0xE605060A), Color(0x9905060A), Color(0xF205060A))
                 )
             )
         )
@@ -97,8 +108,7 @@ private fun AlbumBackdrop(art: Any?) {
 private fun TopBar(onOpenFile: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(10.dp).clip(CircleShape)
-                .background(NeonCyan)
+            Modifier.size(10.dp).clip(CircleShape).background(NeonCyan)
                 .shadow(16.dp, CircleShape, ambientColor = NeonCyan)
         )
         Spacer(Modifier.width(10.dp))
@@ -130,11 +140,8 @@ private fun ArtworkCard(state: PlayerUiState, modifier: Modifier = Modifier) {
             .shadow(28.dp, shape, ambientColor = NeonPurple, spotColor = NeonCyan)
             .clip(shape)
             .background(Color(0xFF0B0E18))
-            .border(
-                1.2.dp,
-                Brush.linearGradient(listOf(NeonCyan, NeonPurple, NeonPink, NeonCyan)),
-                shape
-            )
+            .border(1.2.dp,
+                Brush.linearGradient(listOf(NeonCyan, NeonPurple, NeonPink, NeonCyan)), shape)
     ) {
         if (state.albumArt != null) {
             AsyncImage(
@@ -159,13 +166,11 @@ private fun ArtworkCard(state: PlayerUiState, modifier: Modifier = Modifier) {
                 Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC05060A)))
             )
         )
-        Column(
-            Modifier.align(Alignment.BottomStart).padding(22.dp)
-        ) {
+        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
             Text(state.album.ifBlank { "NOW PLAYING" }, color = NeonCyan,
                 fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
-            Text(state.title, color = Color.White, fontSize = 25.sp,
+            Text(state.title, color = Color.White, fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -179,6 +184,9 @@ private fun PlayerCard(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
+    onBoostChange: (Int) -> Unit,
+    onPresetChange: (EqPreset) -> Unit,
+    fillHeight: Boolean,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(30.dp)
@@ -188,19 +196,61 @@ private fun PlayerCard(
             .clip(shape)
             .background(Color(0xE60B0E18))
             .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
-            .padding(22.dp)
+            .padding(18.dp)
     ) {
-        Text(state.title, color = Color.White, fontSize = 23.sp,
+        Text(state.title, color = Color.White, fontSize = 22.sp,
             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(state.artist, color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp,
+        Text(state.artist, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         NeonEqualizer(
             levels = fftLevels,
             isPlaying = state.isPlaying,
-            modifier = Modifier.fillMaxWidth().height(70.dp)
+            modifier = Modifier.fillMaxWidth().height(if (fillHeight) 56.dp else 66.dp)
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            EqPreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = state.preset == preset,
+                    onClick = { onPresetChange(preset) },
+                    label = { Text(preset.label, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.weight(1f).height(30.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = NeonPurple.copy(alpha = 0.65f),
+                        selectedLabelColor = Color.White,
+                        containerColor = Color.White.copy(alpha = 0.06f),
+                        labelColor = Color.White.copy(alpha = 0.65f)
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = state.preset == preset,
+                        borderColor = Color.White.copy(alpha = 0.12f),
+                        selectedBorderColor = NeonCyan.copy(alpha = 0.5f)
+                    )
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("BOOST", color = NeonCyan, fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Slider(
+                value = state.boostPercent.toFloat(),
+                onValueChange = { onBoostChange(it.roundToInt()) },
+                valueRange = 100f..200f,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                colors = SliderDefaults.colors(
+                    thumbColor = NeonPink,
+                    activeTrackColor = NeonPink,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                )
+            )
+            Text("${state.boostPercent}%", color = Color.White, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold)
+        }
+
         Slider(
             value = state.positionMs.toFloat().coerceAtMost(state.durationMs.toFloat().coerceAtLeast(1f)),
             onValueChange = { onSeek(it.toLong()) },
@@ -215,7 +265,7 @@ private fun PlayerCard(
             Text(formatTime(state.positionMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
             Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(if (fillHeight) Modifier.weight(1f) else Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -223,7 +273,8 @@ private fun PlayerCard(
         ) {
             NeonIconButton(Icons.Default.SkipPrevious, "Предыдущий", onPrevious)
             Box(
-                Modifier.size(74.dp).shadow(24.dp, CircleShape, ambientColor = NeonPink)
+                Modifier.size(if (fillHeight) 66.dp else 74.dp)
+                    .shadow(24.dp, CircleShape, ambientColor = NeonPink)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(NeonPink, NeonPurple)))
                     .border(2.dp, Color.White.copy(alpha = 0.28f), CircleShape),
@@ -234,7 +285,7 @@ private fun PlayerCard(
                         if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = "Играть",
                         tint = Color.White,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(36.dp)
                     )
                 }
             }
@@ -248,11 +299,11 @@ private fun NeonIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector
                           description: String, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(56.dp).clip(CircleShape)
+        modifier = Modifier.size(52.dp).clip(CircleShape)
             .background(Color.White.copy(alpha = 0.07f))
             .border(1.dp, NeonCyan.copy(alpha = 0.25f), CircleShape)
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(30.dp))
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(28.dp))
     }
 }
 

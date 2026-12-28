@@ -3,6 +3,8 @@ package com.neondrive.player.player
 import android.app.Application
 import android.content.ContentUris
 import android.media.MediaMetadataRetriever
+import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
@@ -21,6 +23,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
+enum class EqPreset(val label: String) {
+    FLAT("FLAT"),
+    BASS("BASS"),
+    POP("POP"),
+    ROCK("ROCK")
+}
+
 data class PlayerUiState(
     val title: String = "NEON DRIVE",
     val artist: String = "Добавьте музыку на устройство",
@@ -31,7 +40,9 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val audioSessionId: Int = 0,
     val hasNext: Boolean = false,
-    val hasPrevious: Boolean = false
+    val hasPrevious: Boolean = false,
+    val boostPercent: Int = 100,
+    val preset: EqPreset = EqPreset.FLAT
 )
 
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -41,7 +52,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var tracks: List<Track> = emptyList()
     private var currentTrack: Track? = null
-    private var lastArtUri: Uri? = null
+    private var effectsSession = 0
+    private var equalizer: Equalizer? = null
+    private var loudness: LoudnessEnhancer? = null
 
     val player: ExoPlayer = ExoPlayer.Builder(app).build().apply {
         setAudioAttributes(
@@ -151,7 +164,6 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playUri(uri: Uri) {
-        val app = getApplication<Application>()
         val track = buildTrackFromUri(uri)
         if (tracks.none { it.uri == uri }) tracks = tracks + track
         currentTrack = track
@@ -159,6 +171,81 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         player.prepare()
         player.play()
         sync()
+    }
+
+    fun setBoost(percent: Int) {
+        val value = percent.coerceIn(100, 200)
+        _ui.update { it.copy(boostPercent = value) }
+        applyBoost(value)
+    }
+
+    fun setPreset(preset: EqPreset) {
+        _ui.update { it.copy(preset = preset) }
+        applyPreset(preset)
+    }
+
+    private fun setupEffects(session: Int) {
+        if (session == 0 || session == effectsSession) return
+        releaseEffects()
+        effectsSession = session
+        runCatching { equalizer = Equalizer(0, session).apply { enabled = true } }
+        runCatching { loudness = LoudnessEnhancer(session) }
+        applyPreset(_ui.value.preset)
+        applyBoost(_ui.value.boostPercent)
+    }
+
+    private fun applyPreset(preset: EqPreset) {
+        val eq = equalizer ?: return
+        runCatching {
+            val bands = eq.numberOfBands.toInt()
+            if (bands <= 0) return
+            val range = eq.bandLevelRange
+            for (i in 0 until bands) {
+                val pos = if (bands == 1) 0.5f else i.toFloat() / (bands - 1)
+                val db = when (preset) {
+                    EqPreset.FLAT -> 0f
+                    EqPreset.BASS -> when {
+                        pos < 0.33f -> 8f
+                        pos < 0.66f -> 2f
+                        else -> -2f
+                    }
+                    EqPreset.POP -> when {
+                        pos < 0.33f -> 1f
+                        pos < 0.66f -> 5f
+                        else -> 3f
+                    }
+                    EqPreset.ROCK -> when {
+                        pos < 0.25f -> 5f
+                        pos < 0.65f -> -2f
+                        else -> 4f
+                    }
+                }
+                val level = (db * 100).toInt().coerceIn(
+                    range[0].toInt(), range[1].toInt()
+                ).toShort()
+                eq.setBandLevel(i.toShort(), level)
+            }
+            eq.enabled = true
+        }
+    }
+
+    private fun applyBoost(percent: Int) {
+        val enhancer = loudness ?: return
+        runCatching {
+            val gainMb = ((percent - 100).coerceAtLeast(0) * 10)
+            enhancer.setTargetGain(gainMb)
+            enhancer.enabled = gainMb > 0
+        }
+    }
+
+    private fun releaseEffects() {
+        runCatching { equalizer?.enabled = false }
+        runCatching { equalizer?.release() }
+        runCatching { loudness?.enabled = false }
+        runCatching { loudness?.release() }
+        equalizer = null
+        loudness = null
+        effectsSession = 0
     }
 
     private fun buildTrackFromUri(uri: Uri): Track {
@@ -218,6 +305,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 hasPrevious = player.hasPreviousMediaItem()
             )
         }
+        setupEffects(player.audioSessionId)
     }
 
     private fun syncProgress() {
@@ -231,6 +319,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        releaseEffects()
         player.release()
         super.onCleared()
     }
