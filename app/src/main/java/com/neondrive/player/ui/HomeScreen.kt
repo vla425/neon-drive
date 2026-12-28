@@ -419,13 +419,13 @@ private fun CarPanel(
             val ang = com.neondrive.player.NavState.angle
             val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
             Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 74.dp),
+                Modifier.align(Alignment.TopCenter).padding(top = 52.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 NavArrow(ang)
                 if (dst.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(dst, color = Color(0xFF00E5FF), fontSize = 13.sp,
+                    Spacer(Modifier.height(8.dp))
+                    Text(dst, color = Color(0xFF00E5FF), fontSize = 15.sp,
                         fontWeight = FontWeight.Bold)
                 }
             }
@@ -521,28 +521,24 @@ private fun CarPanel(
 
 @Composable
 private fun NavArrow(angleDeg: Float) {
-    Canvas(Modifier.width(58.dp).height(76.dp)) {
+    Canvas(Modifier.width(64.dp).height(104.dp)) {
         val w = size.width
         val h = size.height
-        val lane = 11f
-        drawRoundRect(
-            color = Color(0xFF00E5FF),
-            topLeft = Offset(w / 2 - lane / 2, h * 0.55f),
-            size = Size(lane, h * 0.42f),
-            cornerRadius = CornerRadius(lane / 2, lane / 2)
-        )
-        rotate(degrees = angleDeg, pivot = Offset(w / 2, h * 0.55f)) {
-            val shaft = Path().apply {
-                moveTo(w / 2, h * 0.55f)
-                lineTo(w / 2, h * 0.30f)
-            }
-            drawPath(shaft, Color(0xFF00E5FF), style = Stroke(width = lane, cap = StrokeCap.Round))
+        val cx = w / 2
+        val pivotY = h * 0.62f
+        val road = 14.dp.toPx()
+        drawLine(Color(0xFF00E5FF), Offset(cx, h), Offset(cx, pivotY), road, StrokeCap.Round)
+        rotate(degrees = angleDeg, pivot = Offset(cx, pivotY)) {
+            val tipY = h * 0.06f
+            drawLine(Color(0xFF00E5FF), Offset(cx, pivotY), Offset(cx, tipY + 26.dp.toPx()),
+                road, StrokeCap.Round)
             val head = Path().apply {
-                moveTo(w / 2 - 15.dp.toPx(), h * 0.34f)
-                lineTo(w / 2, h * 0.08f)
-                lineTo(w / 2 + 15.dp.toPx(), h * 0.34f)
+                moveTo(cx - 20.dp.toPx(), tipY + 30.dp.toPx())
+                lineTo(cx, tipY)
+                lineTo(cx + 20.dp.toPx(), tipY + 30.dp.toPx())
             }
-            drawPath(head, Color(0xFF00E5FF), style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(head, Color(0xFF00E5FF),
+                style = Stroke(15.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }
