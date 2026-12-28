@@ -97,7 +97,7 @@ fun HomeScreen(
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
     val carPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
             runCatching {
@@ -156,7 +156,7 @@ fun HomeScreen(
                         Row(Modifier.weight(0.75f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.38f).fillMaxHeight())
-                            CarPanel(speedKmh, now, carFile, { carPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(0.62f).fillMaxHeight())
+                            CarPanel(speedKmh, now, carFile, { carPicker.launch("image/*") }, Modifier.weight(0.62f).fillMaxHeight())
                         }
                         Row(Modifier.weight(0.25f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppsCard(radioPkg, shortcuts,
@@ -174,7 +174,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(260.dp))
-                    CarPanel(speedKmh, now, carFile, { carPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth().height(280.dp))
+                    CarPanel(speedKmh, now, carFile, { carPicker.launch("image/*") }, Modifier.fillMaxWidth().height(280.dp))
                     AppsCard(radioPkg, shortcuts,
                         onPickRadio = { pickFor = "radio" },
                         onAdd = { pickFor = "add" },
@@ -352,7 +352,7 @@ private fun CarPanel(
 ) {
     val shape = RoundedCornerShape(26.dp)
     Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)) {
-        CarScene(Modifier.fillMaxSize())
+        CarScene(speedKmh, Modifier.fillMaxSize())
         Box(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth(0.66f)
@@ -401,11 +401,25 @@ private fun CarPanel(
 }
 
 @Composable
-private fun CarScene(modifier: Modifier) {
+private fun CarScene(speedKmh: Int?, modifier: Modifier) {
+    var phase by remember { mutableStateOf(0f) }
+    val currentSpeed by rememberUpdatedState(speedKmh ?: 0)
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (last != 0L) {
+                    val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    phase += dt * (0.15f + currentSpeed / 60f)
+                }
+                last = now
+            }
+        }
+    }
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val horizon = h * 0.52f
+        val horizon = h * 0.50f
         val cx = w * 0.58f
         drawCircle(
             Brush.radialGradient(
@@ -419,192 +433,23 @@ private fun CarScene(modifier: Modifier) {
             val y = horizon + (h - horizon) * t * t
             drawLine(Color(0x33B9A6FF), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
         }
-        for (i in -6..6) {
-            drawLine(
-                Color(0x22B9A6FF),
-                Offset(cx + i * w * 0.02f, horizon),
-                Offset(cx + i * w * 0.16f, h),
-                strokeWidth = 1f
-            )
-        }
-    }
-}
-
-@Composable
-private fun AppsCard(
-    radioPkg: String?,
-    shortcuts: List<String>,
-    onPickRadio: () -> Unit,
-    onAdd: () -> Unit,
-    onRemove: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(22.dp)
-    val ctx = LocalContext.current
-    Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
-        .padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Column(Modifier.fillMaxSize()) {
-            Text("Application", color = Color(0xFFA0A0B8), fontSize = 9.sp)
-            Spacer(Modifier.height(2.dp))
-            LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                item {
-                    val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
-                    AppTile(
-                        label = info?.first ?: "Радио",
-                        bitmap = info?.second,
-                        vector = Icons.Default.Radio,
-                        onClick = { if (radioPkg == null) onPickRadio() else launchPackage(ctx, radioPkg) },
-                        onLongClick = onPickRadio
-                    )
-                }
-                items(shortcuts, key = { it }) { pkg ->
-                    val info = remember(pkg) { appLabelIcon(ctx, pkg) }
-                    AppTile(
-                        label = info?.first ?: pkg,
-                        bitmap = info?.second,
-                        vector = Icons.Default.Apps,
-                        onClick = { launchPackage(ctx, pkg) },
-                        onLongClick = { onRemove(pkg) }
-                    )
-                }
-                item {
-                    AppTile(label = "Add", bitmap = null, vector = Icons.Default.Add,
-                        onClick = onAdd, onLongClick = onAdd)
-                }
+        for (side in listOf(-1f, 1f)) {
+            for (i in 0..9) {
+                val p = ((i / 10f) + phase) % 1f
+                val p2 = (p + 0.045f).coerceAtMost(1f)
+                val y1 = horizon + (h - horizon) * p * p
+                val y2 = horizon + (h - horizon) * p2 * p2
+                val x1 = cx + side * (w * 0.055f + w * 0.30f * p)
+                val x2 = cx + side * (w * 0.055f + w * 0.30f * p2)
+                val hue = (phase * 90f + i * 26f + if (side > 0) 0f else 40f) % 360f
+                val col = Color.hsv(hue, 0.85f, 1f).copy(alpha = 0.28f + 0.55f * p)
+                drawLine(
+                    col, Offset(x1, y1), Offset(x2, y2),
+                    strokeWidth = 2f + 14f * p * p,
+                    cap = StrokeCap.Round
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun AppTile(
-    label: String,
-    bitmap: ImageBitmap?,
-    vector: ImageVector,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
-    Column(
-        Modifier.width(68.dp)
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onClick() }, onLongPress = { onLongClick() })
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (bitmap != null) {
-            Image(bitmap, contentDescription = label, modifier = Modifier.size(34.dp))
-        } else {
-            Icon(vector, contentDescription = label, tint = Color(0xFF00D4FF), modifier = Modifier.size(32.dp))
-        }
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = Color(0xFFA0A0B8), fontSize = 9.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(22.dp)
-    val ctx = LocalContext.current
-    Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
-        .clickable { radioPkg?.let { launchPackage(ctx, it) } }
-        .padding(horizontal = 14.dp, vertical = 8.dp)) {
-        Column(Modifier.fillMaxSize()) {
-            Text("Radio", color = Color(0xFFA0A0B8), fontSize = 10.sp)
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (radioPkg == null) "FM" else "FM  •  TEYES", color = Color.White,
-                        fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Stop, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Icon(Icons.Default.SettingsInputAntenna, null,
-                            tint = Color(0xFF00D4FF), modifier = Modifier.size(20.dp))
-                    }
-                }
-                EqualizerBars(spectrum, Modifier.size(72.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "eq")
-    val phase by t.animateFloat(
-        initialValue = 0f, targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
-        label = "phase"
-    )
-    Canvas(modifier) {
-        val bars = 6
-        val gap = size.width * 0.08f
-        val bw = (size.width - gap * (bars - 1)) / bars
-        for (i in 0 until bars) {
-            val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
-            val wave = 0.35f + 0.35f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.9f))
-            val v = kotlin.math.max(live, wave).coerceIn(0.08f, 1f)
-            val bh = size.height * v
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color(0xFF00D4FF), Color(0xFF8A3AFF)),
-                    startY = size.height - bh, endY = size.height
-                ),
-                topLeft = Offset(i * (bw + gap), size.height - bh),
-                size = Size(bw, bh),
-                cornerRadius = CornerRadius(bw / 2)
-            )
-        }
-    }
-}
-
-@Composable
-private fun DefaultLauncherPrompt() {
-    val ctx = LocalContext.current
-    var asked by remember { mutableStateOf(false) }
-    val isDefault by remember {
-        mutableStateOf(
-            ctx.packageManager.resolveActivity(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
-                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
-            )?.activityInfo?.packageName == ctx.packageName
-        )
-    }
-    var show by remember { mutableStateOf(!isDefault) }
-
-    if (show && !asked) {
-        AlertDialog(
-            onDismissRequest = { show = false },
-            title = { Text("Сделать главным экраном?") },
-            text = { Text("Неон Кар Лаунчер может запускаться сразу при включении магнитолы вместо штатного рабочего стола.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    asked = true
-                    show = false
-                    runCatching {
-                        if (Build.VERSION.SDK_INT >= 29) {
-                            val rm = ctx.getSystemService(RoleManager::class.java)
-                            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
-                                ctx.startActivity(rm.createRequestRoleIntent(RoleManager.ROLE_HOME))
-                            } else {
-                                ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
-                        } else {
-                            ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    }
-                }) { Text("Выбрать") }
-            },
-            dismissButton = {
-                TextButton(onClick = { asked = true; show = false }) { Text("Позже") }
-            }
-        )
     }
 }
 
