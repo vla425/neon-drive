@@ -335,7 +335,7 @@ private fun PlaylistPanel(
 }
 
 @Composable
-private fun AlbumBackdrop(art: Any?) {
+internal fun AlbumBackdrop(art: Any?) {
     Box(Modifier.fillMaxSize()) {
         if (art != null) {
             AsyncImage(

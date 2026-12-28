@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,10 +20,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.neondrive.player.player.PlayerHolder
 import com.neondrive.player.player.SpectrumProcessor
 import com.neondrive.player.ui.NeonCarTheme
+import com.neondrive.player.ui.HomeScreen
 import com.neondrive.player.ui.PlayerScreen
 
 class MainActivity : ComponentActivity() {
     private val speedTracker by lazy { SpeedTracker(this) }
+    private var showPlayer by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) showPlayer = false
+    }
 
     override fun onStart() {
         super.onStart()
@@ -49,6 +57,11 @@ class MainActivity : ComponentActivity() {
                 var fftLevels by remember { mutableStateOf(FloatArray(SpectrumProcessor.BANDS)) }
 
                 var speed by remember { mutableStateOf<Int?>(null) }
+                val prefs = remember { context.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
+                var shortcuts by remember {
+                    mutableStateOf(prefs.getString("shortcuts", "")!!.split(",").filter { it.isNotBlank() })
+                }
+                var radioPkg by remember { mutableStateOf(prefs.getString("radio_pkg", null)) }
 
                 val permsLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
@@ -101,6 +114,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                if (showPlayer) {
+                    BackHandler(true) { showPlayer = false }
                 PlayerScreen(
                     state = state,
                     fftLevels = fftLevels,
@@ -116,6 +131,32 @@ class MainActivity : ComponentActivity() {
                     onToggleShuffle = vm::toggleShuffle,
                     onPlayIndex = vm::playIndex
                 )
+                } else {
+                    HomeScreen(
+                        state = state,
+                        speedKmh = speed,
+                        radioPkg = radioPkg,
+                        shortcuts = shortcuts,
+                        onPlayPause = vm::playPause,
+                        onNext = vm::next,
+                        onPrevious = vm::previous,
+                        onOpenPlayer = { showPlayer = true },
+                        onSetRadio = {
+                            radioPkg = it
+                            prefs.edit().putString("radio_pkg", it).apply()
+                        },
+                        onAddShortcut = {
+                            if (it !in shortcuts) {
+                                shortcuts = shortcuts + it
+                                prefs.edit().putString("shortcuts", shortcuts.joinToString(",")).apply()
+                            }
+                        },
+                        onRemoveShortcut = {
+                            shortcuts = shortcuts - it
+                            prefs.edit().putString("shortcuts", shortcuts.joinToString(",")).apply()
+                        }
+                    )
+                }
             }
         }
     }

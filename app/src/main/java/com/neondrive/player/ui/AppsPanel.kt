@@ -33,7 +33,11 @@ import kotlinx.coroutines.withContext
 private data class AppEntry(val label: String, val pkg: String, val icon: ImageBitmap)
 
 @Composable
-fun AppsPanel(onClose: () -> Unit) {
+fun AppsPanel(
+    onClose: () -> Unit,
+    pickMode: Boolean = false,
+    onPick: (String) -> Unit = {}
+) {
     val ctx = LocalContext.current
     val apps by produceState<List<AppEntry>>(emptyList()) {
         value = withContext(Dispatchers.Default) {
@@ -62,7 +66,7 @@ fun AppsPanel(onClose: () -> Unit) {
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Приложения", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(if (pickMode) "Выберите приложение" else "Приложения", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 FilledTonalIconButton(
                     onClick = onClose,
@@ -82,9 +86,13 @@ fun AppsPanel(onClose: () -> Unit) {
                         Modifier.padding(4.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {
-                                ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let {
-                                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    ctx.startActivity(it)
+                                if (pickMode) {
+                                    onPick(app.pkg)
+                                } else {
+                                    ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let {
+                                        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        ctx.startActivity(it)
+                                    }
                                 }
                                 onClose()
                             }
@@ -103,10 +111,17 @@ fun AppsPanel(onClose: () -> Unit) {
     }
 }
 
-private fun iconBitmap(d: android.graphics.drawable.Drawable): ImageBitmap {
+internal fun iconBitmap(d: android.graphics.drawable.Drawable): ImageBitmap {
     val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     d.setBounds(0, 0, 96, 96)
     d.draw(c)
     return bmp.asImageBitmap()
 }
+
+internal fun appLabelIcon(ctx: android.content.Context, pkg: String): Pair<String, ImageBitmap>? =
+    runCatching {
+        val pm = ctx.packageManager
+        val info = pm.getApplicationInfo(pkg, 0)
+        pm.getApplicationLabel(info).toString() to iconBitmap(pm.getApplicationIcon(info))
+    }.getOrNull()
