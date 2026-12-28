@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -44,12 +45,14 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import com.neondrive.player.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -93,6 +96,9 @@ fun HomeScreen(
     var showAllApps by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
+    var carX by remember { mutableStateOf(prefs.getFloat("car_x", 0f)) }
+    var carY by remember { mutableStateOf(prefs.getFloat("car_y", 0f)) }
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
@@ -156,7 +162,7 @@ fun HomeScreen(
                         Row(Modifier.weight(0.75f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.38f).fillMaxHeight())
-                            CarPanel(speedKmh, now, carFile, { carPicker.launch("image/*") }, Modifier.weight(0.62f).fillMaxHeight())
+                            CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(0.62f).fillMaxHeight())
                         }
                         Row(Modifier.weight(0.25f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppsCard(radioPkg, shortcuts,
@@ -174,7 +180,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(260.dp))
-                    CarPanel(speedKmh, now, carFile, { carPicker.launch("image/*") }, Modifier.fillMaxWidth().height(280.dp))
+                    CarPanel(speedKmh, now, carFile, carX, carY, { x, y -> carX = x; carY = y }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.fillMaxWidth().height(280.dp))
                     AppsCard(radioPkg, shortcuts,
                         onPickRadio = { pickFor = "radio" },
                         onAdd = { pickFor = "add" },
@@ -347,11 +353,18 @@ private fun CarPanel(
     speedKmh: Int?,
     now: Date,
     carFile: File?,
+    carX: Float,
+    carY: Float,
+    onMoveCar: (Float, Float) -> Unit,
+    onMoveEnd: () -> Unit,
     onPickCar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(26.dp)
-    Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)) {
+    var panelW by remember { mutableStateOf(1f) }
+    var panelH by remember { mutableStateOf(1f) }
+    Box(modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
+        .clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)) {
         CarScene(speedKmh, Modifier.fillMaxSize())
         Box(
             Modifier.align(Alignment.BottomCenter)
@@ -381,7 +394,7 @@ private fun CarPanel(
         )
         Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 14.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(speedKmh?.toString() ?: "--", color = Color.White,
+                Text((speedKmh ?: 0).toString(), color = Color.White,
                     fontSize = 76.sp, fontWeight = FontWeight.Black, lineHeight = 76.sp)
                 Spacer(Modifier.width(8.dp))
                 Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 14.sp,
@@ -528,30 +541,75 @@ private fun AppTile(
     }
 }
 
+private val STATIONS = listOf(
+    "87.50" to "Европа Плюс",
+    "88.30" to "Ретро FM",
+    "100.90" to "DFM",
+    "103.70" to "Русское Радио",
+    "105.70" to "Авторадио",
+    "107.40" to "Наше Радио"
+)
+
 @Composable
 private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(22.dp)
     val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
+    var index by remember { mutableStateOf(prefs.getInt("radio_idx", 0).coerceIn(0, STATIONS.lastIndex)) }
+    val station = STATIONS[index]
     Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
         .clickable { radioPkg?.let { launchPackage(ctx, it) } }
         .padding(horizontal = 14.dp, vertical = 8.dp)) {
         Column(Modifier.fillMaxSize()) {
             Text("Radio", color = Color(0xFFA0A0B8), fontSize = 10.sp)
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (radioPkg == null) "FM" else "FM  •  TEYES", color = Color.White,
-                        fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Stop, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Icon(Icons.Default.SettingsInputAntenna, null,
-                            tint = Color(0xFF00D4FF), modifier = Modifier.size(20.dp))
+                val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
+                Box(
+                    Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x22FFFFFF)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (info != null) {
+                        Image(info.second, contentDescription = "Радио", modifier = Modifier.size(32.dp))
+                    } else {
+                        Icon(Icons.Default.Radio, null, tint = Color(0xFF00D4FF), modifier = Modifier.size(30.dp))
                     }
                 }
-                EqualizerBars(spectrum, Modifier.size(72.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("${station.first} FM", color = Color.White,
+                        fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(station.second, color = Color(0xFFA0A0B8), fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                index = (index - 1 + STATIONS.size) % STATIONS.size
+                                prefs.edit().putInt("radio_idx", index).apply()
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Default.ChevronLeft, "Предыдущая волна", tint = Color.White,
+                                modifier = Modifier.size(22.dp))
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        IconButton(
+                            onClick = {
+                                index = (index + 1) % STATIONS.size
+                                prefs.edit().putInt("radio_idx", index).apply()
+                            },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(Icons.Default.ChevronRight, "Следующая волна", tint = Color.White,
+                                modifier = Modifier.size(22.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Icon(Icons.Default.SettingsInputAntenna, null,
+                            tint = Color(0xFF00D4FF), modifier = Modifier.size(18.dp))
+                    }
+                }
+                EqualizerBars(spectrum, Modifier.size(64.dp))
             }
         }
     }
