@@ -373,53 +373,24 @@ private fun CarPanel(
     var panelH by remember { mutableStateOf(1f) }
     Box(modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
         .clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)
+        .pointerInput(Unit) {
+            detectTapGestures(onLongPress = { onPickCar() })
+        }
         .pointerInput(panelW, panelH) {
-            val slop = viewConfiguration.touchSlop
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                var moved = false
-                var last = down.position
-                val longPressed = kotlinx.coroutines.withTimeoutOrNull(
-                    viewConfiguration.longPressTimeoutMillis
-                ) {
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
-                        if (!ch.pressed) return@withTimeoutOrNull false
-                        if ((ch.position - down.position).getDistance() > slop) {
-                            moved = true
-                            onMoveCar((ch.position.x - last.x) / panelW, (ch.position.y - last.y) / panelH)
-                            last = ch.position
-                            ch.consume()
-                            while (true) {
-                                val e2 = awaitPointerEvent()
-                                val c2 = e2.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!c2.pressed) break
-                                onMoveCar((c2.position.x - last.x) / panelW, (c2.position.y - last.y) / panelH)
-                                last = c2.position
-                                c2.consume()
-                            }
-                            break
-                        }
-                    }
-                    false
+            detectDragGestures(
+                onDragEnd = { onMoveEnd() },
+                onDrag = { change, drag ->
+                    change.consume()
+                    onMoveCar(drag.x / panelW, drag.y / panelH)
                 }
-                if (!moved) {
-                    if (longPressed == null) onPickCar() else onMoveEnd()
-                } else {
-                    onMoveEnd()
-                }
-            }
+            )
         }) {
         CarScene(speedKmh, Modifier.fillMaxSize())
         Box(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth(0.66f)
                 .fillMaxHeight(0.64f)
-                .padding(bottom = 6.dp)
-                 .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { onPickCar() })
-                },
+                .padding(bottom = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             if (carFile != null) {
