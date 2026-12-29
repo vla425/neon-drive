@@ -440,7 +440,7 @@ private fun CarPanel(
                 if (dst.isNotBlank()) {
                     Spacer(Modifier.height(0.dp))
                     Text(
-                        dst,
+                        com.neondrive.player.SpeedLimitOsm.status.collectAsState().value,
                         color = Color(0xFF00E5FF),
                         fontSize = 19.sp,
                         lineHeight = 19.sp,
