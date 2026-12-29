@@ -67,7 +67,7 @@ object SpeedLimitOsm {
     fun onLocation(ctx: Context, lat: Double, lon: Double) {
         status.value = "got " + lat
         if (ways.isNotEmpty()) limit.value = match(lat, lon)
-        status.value = "w=" + ways.size + " l=" + limit.value + " " + netInfo
+        status.value = "w=" + ways.size + " d=" + lastDist.toInt() + " l=" + limit.value + " " + netInfo
         if (System.currentTimeMillis() - lastFetch < 10 * 60_000L) return
         if (ways.isNotEmpty() && abs(lat - lastLat) < 0.01 && abs(lon - lastLon) < 0.01) return
         lastFetch = System.currentTimeMillis()
@@ -154,9 +154,12 @@ object SpeedLimitOsm {
         return if (n in 10..150) n else null
     }
 
+    private var lastDist = -1.0
+
     private fun match(lat: Double, lon: Double): Int? {
         var best = Double.MAX_VALUE
         var v: Int? = null
+        lastDist = -1.0
         for (w in ways) {
             for (i in 0 until w.pts.size - 1) {
                 val d = segDist(lat, lon, w.pts[i], w.pts[i + 1])
@@ -166,7 +169,8 @@ object SpeedLimitOsm {
                 }
             }
         }
-        return if (best <= 60.0) v else null
+        lastDist = best
+        return if (best <= 150.0) v else null
     }
 
     private fun segDist(la: Double, lo: Double, a: DoubleArray, b: DoubleArray): Double {
