@@ -35,11 +35,13 @@ object SpeedLimitOsm {
             else android.location.LocationManager.NETWORK_PROVIDER
             lm.requestLocationUpdates(provider, 3000L, 0f, object : android.location.LocationListener {
                 override fun onLocationChanged(loc: android.location.Location) {
+                    status.value = "gps " + loc.latitude
                     Thread { onLocation(ctx.applicationContext, loc.latitude, loc.longitude) }.start()
                 }
                 override fun onProviderEnabled(p: String) {}
                 override fun onProviderDisabled(p: String) {}
             }, android.os.Looper.getMainLooper())
+            status.value = "begin " + provider
             Log.i("SpeedLimitOsm", "begin provider=" + provider)
         } catch (e: Exception) {
             Log.e("SpeedLimitOsm", "begin failed", e)
@@ -47,6 +49,7 @@ object SpeedLimitOsm {
     }
 
     fun onLocation(ctx: Context, lat: Double, lon: Double) {
+        status.value = "got " + lat
         if (ways.isNotEmpty()) limit.value = match(lat, lon)
         status.value = "loc ways=" + ways.size + " lim=" + limit.value
         if (System.currentTimeMillis() - lastFetch < 10 * 60_000L) return
