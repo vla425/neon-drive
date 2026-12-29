@@ -56,5 +56,6 @@
             <action android:name="android.service.notification.NotificationListenerService" />
         </intent-filter>
     </service>
-</application>
+    <activity android:name=".ui.MapActivity" android:exported="false" />
+    </application>
 </manifest>
