@@ -497,8 +497,8 @@ private fun CarPanel(
                         Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 11.sp)
                     }
                 }
-                if (limit != null) {
-                    val over = (speedKmh ?: 0) > limit
+                run {
+                    val over = limit != null && (speedKmh ?: 0) > limit
                     Spacer(Modifier.width(0.dp))
                     Box(
                         Modifier.size(72.dp).offset(x = (-14).dp).clip(CircleShape)
@@ -506,7 +506,7 @@ private fun CarPanel(
                             .border(4.dp, Color(0xFFFF3B3B), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("$limit", color = if (over) Color.White else Color(0xFF101018),
+                        Text(limit?.toString() ?: "--", color = if (over) Color.White else Color(0xFF101018),
                             fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     }
                 }
