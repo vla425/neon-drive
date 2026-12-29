@@ -42,16 +42,28 @@ object SpeedLimitOsm {
             cache.readText()
         } else {
             val q = "[out:json][25];way(around:5000," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
-            val c = URL("https://overpass-api.de/api/interpreter").openConnection() as HttpURLConnection
-            c.requestMethod = "POST"
-            c.doOutput = true
-            c.connectTimeout = 15000
-            c.readTimeout = 30000
-            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
-            val body = c.inputStream.bufferedReader().readText()
-            runCatching { cache.writeText(body) }
-            body
+            val mirrors = listOf(
+                "https://overpass.kumi.systems/api/interpreter",
+                "https://overpass.private.coffee/api/interpreter",
+                "https://overpass-api.de/api/interpreter"
+            )
+            var body: String? = null
+            for (m in mirrors) {
+                body = runCatching {
+                    val c = URL(m).openConnection() as HttpURLConnection
+                    c.requestMethod = "POST"
+                    c.doOutput = true
+                    c.connectTimeout = 15000
+                    c.readTimeout = 30000
+                    c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
+                    c.inputStream.bufferedReader().readText()
+                }.getOrNull()
+                if (body != null && body.contains("elements")) break
+            }
+            val text = body ?: return
+            runCatching { cache.writeText(text) }
+            text
         }
         ways = parse(text)
         limit.value = match(lat, lon)
