@@ -185,6 +185,8 @@ fun MapCanvas(modifier: Modifier = Modifier) {
             MapLibre.getInstance(ctx.applicationContext)
             MapView(ctx).apply {
                 onCreate(null)
+                onStart()
+                onResume()
                 getMapAsync { m ->
                     map = m
                     m.setStyle("https://tiles.openfreemap.org/styles/liberty")

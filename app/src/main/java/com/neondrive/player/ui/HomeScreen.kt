@@ -479,11 +479,12 @@ private fun CarPanel(
                 kotlinx.coroutines.delay(1000)
             }
         }
-        Text(
-            SimpleDateFormat("HH:mm", Locale.getDefault()).format(now),
-            color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 20.dp)
-        )
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 20.dp)) {
+            val clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+            Text(clockText, color = Color.Black, fontSize = 38.sp, fontWeight = FontWeight.Bold,
+                style = androidx.compose.ui.text.TextStyle(drawStyle = Stroke(width = 12f, join = StrokeJoin.Round)))
+            Text(clockText, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+        }
         Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 14.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
