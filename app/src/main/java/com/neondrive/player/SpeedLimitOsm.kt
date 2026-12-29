@@ -41,8 +41,9 @@ object SpeedLimitOsm {
         val cellLon = floor(lon * 20).toInt()
         val cache = File(ctx.filesDir, "osm_limits_" + cellLat + "_" + cellLon + ".json")
         status.value = "cache? " + cache.exists()
-        val text: String = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 30L * 24 * 3600 * 1000) {
-            cache.readText()
+        val cached = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 30L * 24 * 3600 * 1000) cache.readText() else ""
+        val text: String = if (cached.contains("elements")) {
+            cached
         } else {
             val q = "[out:json][25];way(around:5000," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
             val mirrors = listOf(
@@ -65,7 +66,7 @@ object SpeedLimitOsm {
                 if (body != null && body.contains("elements")) break
             }
             val text = body ?: return
-            runCatching { cache.writeText(text) }
+            if (text.contains("elements")) runCatching { cache.writeText(text) }
             text
         }
         ways = parse(text)
