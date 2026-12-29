@@ -104,7 +104,13 @@ object SpeedLimitOsm {
                     c.connectTimeout = 15000
                     c.readTimeout = 30000
                     c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    c.setRequestProperty("User-Agent", "NeonDrive/1.0")
                     c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
+                    val code = c.responseCode
+                    if (code != 200) {
+                        val err = c.errorStream?.bufferedReader()?.readText()?.take(160) ?: ""
+                        throw RuntimeException("HTTP " + code + " " + err)
+                    }
                     c.inputStream.bufferedReader().readText()
                 }.onFailure { netInfo = it.javaClass.simpleName + ":" + (it.message ?: "") }.getOrNull()
                 if (body != null) netInfo = m.substringAfter("//").substringBefore("/") + "=" + body.length
