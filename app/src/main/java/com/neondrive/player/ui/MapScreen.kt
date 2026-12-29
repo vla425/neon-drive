@@ -182,6 +182,7 @@ fun MapCanvas(modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
+            MapLibre.getInstance(ctx.applicationContext)
             MapView(ctx).apply {
                 onCreate(null)
                 getMapAsync { m ->
