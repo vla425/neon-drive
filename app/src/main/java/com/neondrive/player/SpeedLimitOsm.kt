@@ -67,16 +67,18 @@ object SpeedLimitOsm {
     fun onLocation(ctx: Context, lat: Double, lon: Double) {
         status.value = "got " + lat
         if (ways.isNotEmpty()) limit.value = match(lat, lon)
-        status.value = "loc ways=" + ways.size + " lim=" + limit.value
+        status.value = "w=" + ways.size + " l=" + limit.value + " " + netInfo
         if (System.currentTimeMillis() - lastFetch < 10 * 60_000L) return
         if (ways.isNotEmpty() && abs(lat - lastLat) < 0.01 && abs(lon - lastLon) < 0.01) return
         lastFetch = System.currentTimeMillis()
         lastLat = lat
         lastLon = lon
         Thread {
-            runCatching { refresh(ctx, lat, lon) }
+            runCatching { refresh(ctx, lat, lon) }.onFailure { netInfo = "err " + it.message }
         }.start()
     }
+
+    @Volatile private var netInfo = ""
 
     private fun refresh(ctx: Context, lat: Double, lon: Double) {
         val cellLat = floor(lat * 20).toInt()
@@ -105,7 +107,7 @@ object SpeedLimitOsm {
                     c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
                     c.inputStream.bufferedReader().readText()
                 }.getOrNull()
-                status.value = "net " + m.substringAfter("//").substringBefore("/") + " " + (body?.length ?: -1)
+                netInfo = m.substringAfter("//").substringBefore("/") + "=" + (body?.length ?: -1)
                 if (body != null && body.contains("elements")) break
             }
             val text = body ?: return
