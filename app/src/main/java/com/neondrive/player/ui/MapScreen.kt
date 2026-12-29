@@ -43,6 +43,26 @@ import org.maplibre.geojson.Point
 
 private const val STYLE_OSM = """{"version":8,"sources":{"osm":{"type":"raster","tiles":["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],"tileSize":256,"maxzoom":19,"attribution":"(c) OpenStreetMap"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#e8e8e8"}},{"id":"osm","type":"raster","source":"osm"}]}"""
 
+private var httpReady = false
+
+private fun ensureHttp(ctx: android.content.Context) {
+    if (httpReady) return
+    httpReady = true
+    runCatching {
+        val client = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("User-Agent", "NeonDrive/14.34 (Android; +https://github.com/vla425/neon-drive)")
+                        .build()
+                )
+            }
+            .build()
+        org.maplibre.android.module.http.HttpRequestUtil.setOkHttpClient(client)
+    }
+}
+
+
 private data class LocState(
     val lat: Double = 61.2531,
     val lon: Double = 73.1881,
@@ -115,6 +135,7 @@ private fun addLayers(m: MapLibreMap) {
 class MapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ensureHttp(this)
         runCatching { MapLibre.getInstance(this) }
         setContent { MapScreen() }
     }
@@ -131,7 +152,9 @@ fun MapScreen() {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                runCatching { MapLibre.getInstance(ctx.applicationContext) }
+                ensureHttp(ctx)
+                ensureHttp(ctx)
+            runCatching { MapLibre.getInstance(ctx.applicationContext) }
                 MapView(ctx).apply {
                     onCreate(null)
                     onStart()
@@ -236,6 +259,7 @@ fun MapCanvas(modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
+            ensureHttp(ctx)
             runCatching { MapLibre.getInstance(ctx.applicationContext) }
             MapView(ctx).apply {
                 onCreate(null)
