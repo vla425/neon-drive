@@ -10,7 +10,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -27,41 +29,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import org.maplibre.android.MapLibre
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.LineLayer
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
-import org.maplibre.geojson.Point
+import com.neondrive.player.BuildConfig
+import com.yandex.mapkit.MapKitFactory
+import com.yandex.mapkit.geometry.Point
+import com.yandex.mapkit.map.CameraPosition
+import com.yandex.mapkit.mapview.MapView
+import java.util.Calendar
 
-private const val STYLE_OSM = """{"version":8,"sources":{"osm":{"type":"raster","tiles":["https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"],"tileSize":256,"maxzoom":19,"attribution":"(c) OpenStreetMap, (c) CARTO"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#e8e8e8"}},{"id":"osm","type":"raster","source":"osm"}]}"""
+private var mapKitReady = false
 
-private var httpReady = false
-
-private fun ensureHttp(ctx: android.content.Context) {
-    if (httpReady) return
-    httpReady = true
-    runCatching {
-        val client = okhttp3.OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                chain.proceed(
-                    chain.request().newBuilder()
-                        .header("User-Agent", "NeonDrive/14.34 (Android; +https://github.com/vla425/neon-drive)")
-                        .build()
-                )
-            }
-            .build()
-        org.maplibre.android.module.http.HttpRequestUtil.setOkHttpClient(client)
-    }
+private fun ensureMapKit(ctx: android.content.Context) {
+    if (mapKitReady) return
+    mapKitReady = true
+    val key = runCatching { BuildConfig.MAPKIT_KEY }.getOrDefault("")
+    if (key.isNotBlank()) MapKitFactory.setApiKey(key)
+    MapKitFactory.initialize(ctx.applicationContext)
 }
 
+private fun isNightNow(): Boolean {
+    val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return h < 7 || h >= 20
+}
 
 private data class LocState(
     val lat: Double = 61.2531,
@@ -102,41 +90,11 @@ private fun rememberLoc(): LocState {
     return state
 }
 
-private fun addLayers(m: MapLibreMap) {
-    val style = m.style ?: return
-    if (style.getSource("route") == null) {
-        style.addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray())))
-    }
-    if (style.getLayer("route-line") == null) {
-        val line = LineLayer("route-line", "route")
-        line.setProperties(
-            PropertyFactory.lineColor("#00E676"),
-            PropertyFactory.lineWidth(8f),
-            PropertyFactory.lineJoin("round"),
-            PropertyFactory.lineCap("round")
-        )
-        style.addLayer(line)
-    }
-    if (style.getSource("me") == null) {
-        style.addSource(GeoJsonSource("me", FeatureCollection.fromFeatures(emptyArray())))
-    }
-    if (style.getLayer("me-dot") == null) {
-        val dot = CircleLayer("me-dot", "me")
-        dot.setProperties(
-            PropertyFactory.circleRadius(8f),
-            PropertyFactory.circleColor("#FFFFFF"),
-            PropertyFactory.circleStrokeWidth(3f),
-            PropertyFactory.circleStrokeColor("#2979FF")
-        )
-        style.addLayer(dot)
-    }
-}
-
 class MapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        runCatching { MapLibre.getInstance(this) }
-        ensureHttp(this)
+        MapKitFactory.setApiKey(runCatching { BuildConfig.MAPKIT_KEY }.getOrDefault(""))
+        MapKitFactory.initialize(this)
         setContent { MapScreen() }
     }
 }
@@ -145,56 +103,40 @@ class MapActivity : ComponentActivity() {
 fun MapScreen() {
     val loc = rememberLoc()
     val context = LocalContext.current
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    var mapView by remember { mutableStateOf<MapView?>(null) }
     var query by remember { mutableStateOf("") }
-    var tileTest by remember { mutableStateOf("проверка сети…") }
 
     LaunchedEffect(Unit) {
-        tileTest = try {
-            val c = java.net.URL("https://a.basemaps.cartocdn.com/rastertiles/voyager/16/40000/20000.png")
-                .openConnection() as java.net.HttpURLConnection
-            c.connectTimeout = 8000
-            c.readTimeout = 8000
-            val code = c.responseCode
-            val bytes = c.inputStream.readBytes().size
-            "tile: $code, $bytes байт"
-        } catch (e: Exception) {
-            "tile ошибка: ${e.message}"
-        }
+        if (ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            ) != PackageManager.PERMISSION_GRANTED
+        ) launcher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                ensureHttp(ctx)
-                runCatching { MapLibre.getInstance(ctx.applicationContext) }
-                ensureHttp(ctx)
+                ensureMapKit(ctx)
+                MapKitFactory.getInstance().onStart()
                 MapView(ctx).apply {
-                    onCreate(null)
-                    onStart()
-                    onResume()
-                    getMapAsync { m ->
-                        map = m
-                        m.setStyle(STYLE_OSM) { addLayers(m) }
+                    map.isNightModeEnabled = isNightNow()
+                    runCatching {
+                        map.userLocationLayer.isVisible = true
+                        map.userLocationLayer.isHeadingEnabled = true
                     }
+                    mapView = this
                 }
             }
         )
 
-        LaunchedEffect(loc.lat, loc.lon, loc.bearing, map) {
-            val m = map ?: return@LaunchedEffect
-            if (loc.hasFix) {
-                m.style?.getSourceAs<GeoJsonSource>("me")?.setGeoJson(
-                    Feature.fromGeometry(Point.fromLngLat(loc.lon, loc.lat))
-                )
-            }
-            m.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(loc.lat, loc.lon))
-                .zoom(16.5)
-                .tilt(50.0)
-                .bearing(loc.bearing.toDouble())
-                .build()
+        LaunchedEffect(loc.lat, loc.lon, loc.bearing, mapView) {
+            mapView?.map?.move(
+                CameraPosition(Point(loc.lat, loc.lon), 16f, loc.bearing, 45f)
+            )
         }
 
         Row(
@@ -229,21 +171,18 @@ fun MapScreen() {
                 .size(64.dp)
         )
 
-        Text(
-            tileTest,
-            color = Color.Black,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .background(Color(0xFFFFEB3B))
-                .padding(6.dp)
-        )
-
         if (!loc.hasFix) {
             Text(
                 "Ожидание GPS…",
                 color = Color.White,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 80.dp)
             )
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { MapKitFactory.getInstance().onStop() }
         }
     }
 }
@@ -265,50 +204,29 @@ fun YellowArrow(modifier: Modifier = Modifier) {
     }
 }
 
-fun updateRoute(map: MapLibreMap, points: List<LatLng>) {
-    val src = map.style?.getSourceAs<GeoJsonSource>("route") ?: return
-    if (points.size < 2) {
-        src.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
-        return
-    }
-    val pts = points.map { Point.fromLngLat(it.longitude, it.latitude) }
-    src.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(pts)))
-}
-
 @Composable
 fun MapCanvas(modifier: Modifier = Modifier) {
     val loc = rememberLoc()
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var mapView by remember { mutableStateOf<MapView?>(null) }
 
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            runCatching { MapLibre.getInstance(ctx.applicationContext) }
-            ensureHttp(ctx)
+            ensureMapKit(ctx)
+            MapKitFactory.getInstance().onStart()
             MapView(ctx).apply {
-                onCreate(null)
-                onStart()
-                onResume()
-                getMapAsync { m ->
-                    map = m
-                    m.setStyle(STYLE_OSM) { addLayers(m) }
+                map.isNightModeEnabled = isNightNow()
+                runCatching {
+                    map.userLocationLayer.isVisible = true
                 }
+                mapView = this
             }
         }
     )
 
-    LaunchedEffect(loc.lat, loc.lon, loc.bearing, map) {
-        val m = map ?: return@LaunchedEffect
-        if (loc.hasFix) {
-            m.style?.getSourceAs<GeoJsonSource>("me")?.setGeoJson(
-                Feature.fromGeometry(Point.fromLngLat(loc.lon, loc.lat))
-            )
-        }
-        m.cameraPosition = CameraPosition.Builder()
-            .target(LatLng(loc.lat, loc.lon))
-            .zoom(16.0)
-            .tilt(45.0)
-            .bearing(loc.bearing.toDouble())
-            .build()
+    LaunchedEffect(loc.lat, loc.lon, loc.bearing, mapView) {
+        mapView?.map?.move(
+            CameraPosition(Point(loc.lat, loc.lon), 15.5f, loc.bearing, 40f)
+        )
     }
 }
