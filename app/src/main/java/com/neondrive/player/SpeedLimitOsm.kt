@@ -26,6 +26,11 @@ object SpeedLimitOsm {
     data class Way(val pts: List<DoubleArray>, val max: Int)
 
     fun begin(ctx: Context) {
+        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            status.value = "no perm"
+            return
+        }
         if (started) return
         started = true
         try {
