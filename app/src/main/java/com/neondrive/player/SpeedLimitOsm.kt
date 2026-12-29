@@ -14,6 +14,7 @@ import kotlin.math.hypot
 
 object SpeedLimitOsm {
     val limit = MutableStateFlow<Int?>(null)
+    val status = MutableStateFlow("osm: start")
 
     @Volatile private var ways: List<Way> = emptyList()
     @Volatile private var lastFetch = 0L
@@ -24,6 +25,7 @@ object SpeedLimitOsm {
 
     fun onLocation(ctx: Context, lat: Double, lon: Double) {
         if (ways.isNotEmpty()) limit.value = match(lat, lon)
+        status.value = "loc ways=" + ways.size + " lim=" + limit.value
         if (System.currentTimeMillis() - lastFetch < 10 * 60_000L) return
         if (ways.isNotEmpty() && abs(lat - lastLat) < 0.01 && abs(lon - lastLon) < 0.01) return
         lastFetch = System.currentTimeMillis()
@@ -38,6 +40,7 @@ object SpeedLimitOsm {
         val cellLat = floor(lat * 20).toInt()
         val cellLon = floor(lon * 20).toInt()
         val cache = File(ctx.filesDir, "osm_limits_" + cellLat + "_" + cellLon + ".json")
+        status.value = "cache? " + cache.exists()
         val text: String = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 30L * 24 * 3600 * 1000) {
             cache.readText()
         } else {
@@ -67,6 +70,7 @@ object SpeedLimitOsm {
         }
         ways = parse(text)
         limit.value = match(lat, lon)
+        status.value = "got " + text.length + "b ways=" + ways.size + " lim=" + limit.value
     }
 
     private fun parse(json: String): List<Way> {
