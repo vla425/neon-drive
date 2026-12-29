@@ -129,6 +129,7 @@ fun HomeScreen(
             kotlinx.coroutines.delay(20_000)
         }
     }
+    val limitToShow: Int? = navLimit ?: limit
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
@@ -194,7 +195,7 @@ fun HomeScreen(
                                 Modifier.weight(0.38f).fillMaxHeight())
                             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
-                            CarPanel(speedKmh, now, carFile, carX, carY, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                            CarPanel(speedKmh, now, carFile, carX, carY, limitToShow, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
                             VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
                         }
                         }
@@ -216,7 +217,7 @@ fun HomeScreen(
                         Modifier.fillMaxWidth().height(260.dp))
                     Row(Modifier.fillMaxWidth().height(280.dp), verticalAlignment = Alignment.CenterVertically) {
                         VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
-                        CarPanel(speedKmh, now, carFile, carX, carY, limit, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
+                        CarPanel(speedKmh, now, carFile, carX, carY, limitToShow, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
                         VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
                     }
                     AppsCard(radioPkg, shortcuts,
@@ -483,13 +484,13 @@ private fun CarPanel(
         Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 14.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(96.dp).clip(CircleShape).background(Color.White),
+                    Modifier.size(96.dp).clip(CircleShape).background(Color(0xFF05060C)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text((speedKmh ?: 0).toString(), color = Color(0xFF101018),
+                        Text((speedKmh ?: 0).toString(), color = Color.White,
                             fontSize = 40.sp, fontWeight = FontWeight.Black, lineHeight = 40.sp)
-                        Text("км/ч", color = Color(0xFF6A6A80), fontSize = 11.sp)
+                        Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 11.sp)
                     }
                 }
                 if (limit != null) {
