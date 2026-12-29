@@ -129,7 +129,8 @@ fun HomeScreen(
             kotlinx.coroutines.delay(20_000)
         }
     }
-    val limitToShow: Int? = navLimit ?: limit
+    val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
+    val limitToShow: Int? = limit ?: navLimit ?: osmLimit
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
