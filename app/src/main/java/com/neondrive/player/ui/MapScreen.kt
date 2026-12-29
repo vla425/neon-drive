@@ -179,6 +179,14 @@ fun MapCanvas(modifier: Modifier = Modifier) {
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
 
+    val isNight = remember {
+        val sysDark = (context.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        sysDark || h < 7 || h >= 20
+    }
+
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -189,7 +197,7 @@ fun MapCanvas(modifier: Modifier = Modifier) {
                 onResume()
                 getMapAsync { m ->
                     map = m
-                    m.setStyle("https://tiles.openfreemap.org/styles/liberty")
+                    m.setStyle(if (isNight) STYLE_DARK else STYLE_URL)
                 }
             }
         }
