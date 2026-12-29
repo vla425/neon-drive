@@ -481,23 +481,28 @@ private fun CarPanel(
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 20.dp)
         )
         Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 14.dp, bottom = 16.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text((speedKmh ?: 0).toString(), color = Color.White,
-                    fontSize = 76.sp, fontWeight = FontWeight.Black, lineHeight = 76.sp)
-                Spacer(Modifier.width(8.dp))
-                Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 14.sp,
-                    modifier = Modifier.padding(bottom = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(96.dp).clip(CircleShape).background(Color.White),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text((speedKmh ?: 0).toString(), color = Color(0xFF101018),
+                            fontSize = 40.sp, fontWeight = FontWeight.Black, lineHeight = 40.sp)
+                        Text("км/ч", color = Color(0xFF6A6A80), fontSize = 11.sp)
+                    }
+                }
                 if (limit != null) {
-                    Spacer(Modifier.width(14.dp))
+                    val over = (speedKmh ?: 0) > limit
+                    Spacer(Modifier.width(12.dp))
                     Box(
-                        Modifier.padding(bottom = 16.dp).size(52.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x33FF3B3B))
-                            .border(3.dp, Color(0xFFFF3B3B), CircleShape),
+                        Modifier.size(72.dp).clip(CircleShape)
+                            .background(if (over) Color(0xFFFF3B3B) else Color.White)
+                            .border(4.dp, Color(0xFFFF3B3B), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("$limit", color = Color(0xFFFF3B3B), fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold)
+                        Text("$limit", color = if (over) Color.White else Color(0xFF101018),
+                            fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
