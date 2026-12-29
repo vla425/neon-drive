@@ -154,10 +154,13 @@ private fun iconWords(ctx: android.content.Context, n: android.app.Notification)
     NavState.raw = "ICONS:" + sb.toString().trim()
     val low = sb.toString().lowercase()
     val a = when {
-        low.contains("uturn") || low.contains("u turn") || low.contains("u_turn") -> 180f
-        low.contains("left") -> -90f
-        low.contains("right") -> 90f
-        low.contains("round") -> 0f
+        low.contains("uturn") || low.contains("u turn") || low.contains("u_turn") ||
+            low.contains("\u21ba") || low.contains("\u21b6") -> 180f
+        low.contains("left") || low.contains("lev") || low.contains("\u2190") ||
+            low.contains("\u2b05") || low.contains("\u21b0") || low.contains("\u21b2") -> -90f
+        low.contains("right") || low.contains("prav") || low.contains("\u2192") ||
+            low.contains("\u27a1") || low.contains("\u21b1") || low.contains("\u21b3") -> 90f
+        low.contains("round") || low.contains("krug") -> 0f
         else -> null
     }
     if (a != null) {
