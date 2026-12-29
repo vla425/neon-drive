@@ -147,6 +147,21 @@ fun MapScreen() {
     val context = LocalContext.current
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var query by remember { mutableStateOf("") }
+    var tileTest by remember { mutableStateOf("проверка сети…") }
+
+    LaunchedEffect(Unit) {
+        tileTest = try {
+            val c = java.net.URL("https://a.basemaps.cartocdn.com/rastertiles/voyager/16/40000/20000.png")
+                .openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 8000
+            c.readTimeout = 8000
+            val code = c.responseCode
+            val bytes = c.inputStream.readBytes().size
+            "tile: $code, $bytes байт"
+        } catch (e: Exception) {
+            "tile ошибка: ${e.message}"
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -212,6 +227,15 @@ fun MapScreen() {
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 120.dp)
                 .size(64.dp)
+        )
+
+        Text(
+            tileTest,
+            color = Color.Black,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .background(Color(0xFFFFEB3B))
+                .padding(6.dp)
         )
 
         if (!loc.hasFix) {
