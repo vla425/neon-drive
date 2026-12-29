@@ -506,9 +506,9 @@ private fun CarPanel(
                 }
                 if (limit != null) {
                     val over = (speedKmh ?: 0) > limit
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(0.dp))
                     Box(
-                        Modifier.size(72.dp).clip(CircleShape)
+                        Modifier.size(72.dp).offset(x = (-14).dp).clip(CircleShape)
                             .background(if (over) Color(0xFFFF3B3B) else Color.White)
                             .border(4.dp, Color(0xFFFF3B3B), CircleShape),
                         contentAlignment = Alignment.Center
