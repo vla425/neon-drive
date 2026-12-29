@@ -440,7 +440,7 @@ private fun CarPanel(
                 if (dst.isNotBlank()) {
                     Spacer(Modifier.height(0.dp))
                     Text(
-                        com.neondrive.player.SpeedLimitOsm.status.collectAsState().value,
+                        dst,
                         color = Color(0xFF00E5FF),
                         fontSize = 19.sp,
                         lineHeight = 19.sp,
@@ -524,7 +524,7 @@ private fun CarPanel(
 
 @Composable
 private fun NavArrow(angleDeg: Float) {
-    Canvas(Modifier.width(84.dp).height(96.dp)) {
+    Canvas(Modifier.width(60.dp).height(68.dp)) {
         val w = size.width
         val h = size.height
         val stemW = w * 0.34f
