@@ -180,7 +180,7 @@ fun MapCanvas(modifier: Modifier = Modifier) {
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
 
     val isNight = remember {
-        val sysDark = (context.resources.configuration.uiMode and
+        val sysDark = (ctx.resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
