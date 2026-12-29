@@ -450,7 +450,8 @@ private fun CarPanel(
                     "a=" + ang.toInt() + " " + com.neondrive.player.NavState.raw.take(120),
                     color = Color(0xFFFFAA00), fontSize = 8.sp, lineHeight = 9.sp, maxLines = 3
                 )
-                if (dst.isNotBlank()) {
+                NavArrow(ang)
+                    if (dst.isNotBlank()) {
                     Spacer(Modifier.height(0.dp))
                     Text(
                         dst,
