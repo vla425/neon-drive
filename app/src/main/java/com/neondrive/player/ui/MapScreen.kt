@@ -125,8 +125,6 @@ fun MapScreen() {
                 MapView(ctx).apply {
                     map.isNightModeEnabled = isNightNow()
                     runCatching {
-                        map.userLocationLayer.isVisible = true
-                        map.userLocationLayer.isHeadingEnabled = true
                     }
                     mapView = this
                 }
@@ -217,7 +215,6 @@ fun MapCanvas(modifier: Modifier = Modifier) {
             MapView(ctx).apply {
                 map.isNightModeEnabled = isNightNow()
                 runCatching {
-                    map.userLocationLayer.isVisible = true
                 }
                 mapView = this
             }
