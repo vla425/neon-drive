@@ -101,6 +101,16 @@ fun HomeScreen(
     var showAllApps by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
+    val osmPerm = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { ok -> if (ok) com.neondrive.player.SpeedLimitOsm.start(context) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.ACCESS_FINE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) com.neondrive.player.SpeedLimitOsm.start(context)
+        else osmPerm.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    }
     val prefs = remember { context.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
     LaunchedEffect(Unit) {
         val nm = context.getSystemService(android.app.NotificationManager::class.java)
