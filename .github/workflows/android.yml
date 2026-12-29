@@ -19,6 +19,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
       - name: Sign APK with platform key
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
@@ -26,7 +27,6 @@ jobs:
           "$BT/zipalign" -f 4 "$APK" app-aligned.apk
           "$BT/apksigner" sign --key keys/platform.pk8 --cert keys/platform.x509.pem --out app-signed.apk app-aligned.apk
           mv app-signed.apk "$APK"
-        run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: neon-drive-debug
