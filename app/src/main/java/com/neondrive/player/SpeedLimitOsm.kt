@@ -106,8 +106,8 @@ object SpeedLimitOsm {
                     c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
                     c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
                     c.inputStream.bufferedReader().readText()
-                }.getOrNull()
-                netInfo = m.substringAfter("//").substringBefore("/") + "=" + (body?.length ?: -1)
+                }.onFailure { netInfo = it.javaClass.simpleName + ":" + (it.message ?: "") }.getOrNull()
+                if (body != null) netInfo = m.substringAfter("//").substringBefore("/") + "=" + body.length
                 if (body != null && body.contains("elements")) break
             }
             val text = body ?: return
