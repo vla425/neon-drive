@@ -14,7 +14,7 @@ object NavState {
     @Volatile var active: Boolean = false
     @Volatile var updated: Long = 0L
     @Volatile var arrow: String = ""
-    val angleFlow = MutableStateFlow80f)
+    val angleFlow = MutableStateFlow(0f)
     var angle: Float
         get() = angleFlow.value
         set(v) { angleFlow.value = v }
