@@ -35,18 +35,29 @@ object SpeedLimitOsm {
         started = true
         try {
             val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
-            val provider = if (lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER))
-                android.location.LocationManager.GPS_PROVIDER
-            else android.location.LocationManager.NETWORK_PROVIDER
-            lm.requestLocationUpdates(provider, 3000L, 0f, object : android.location.LocationListener {
+            val lis = object : android.location.LocationListener {
                 override fun onLocationChanged(loc: android.location.Location) {
                     status.value = "gps " + loc.latitude
                     Thread { onLocation(ctx.applicationContext, loc.latitude, loc.longitude) }.start()
                 }
                 override fun onProviderEnabled(p: String) {}
                 override fun onProviderDisabled(p: String) {}
-            }, android.os.Looper.getMainLooper())
-            status.value = "begin " + provider
+            }
+            var any = false
+            for (pvd in listOf(android.location.LocationManager.GPS_PROVIDER,
+                               android.location.LocationManager.NETWORK_PROVIDER)) {
+                if (runCatching { lm.isProviderEnabled(pvd) }.getOrDefault(false)) {
+                    runCatching { lm.requestLocationUpdates(pvd, 1000L, 0f, lis, android.os.Looper.getMainLooper()) }
+                    any = true
+                }
+            }
+            val last = runCatching { lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) }
+                .getOrNull()
+                ?: runCatching { lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) }.getOrNull()
+            if (last != null) {
+                Thread { onLocation(ctx.applicationContext, last.latitude, last.longitude) }.start()
+            }
+            val provider = if (any) "live" else "off"
             Log.i("SpeedLimitOsm", "begin provider=" + provider)
         } catch (e: Exception) {
             Log.e("SpeedLimitOsm", "begin failed", e)
