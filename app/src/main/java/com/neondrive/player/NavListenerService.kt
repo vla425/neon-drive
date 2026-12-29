@@ -1,6 +1,7 @@
 package com.neondrive.player
 
 import android.app.Notification
+import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +14,7 @@ object NavState {
     @Volatile var active: Boolean = false
     @Volatile var updated: Long = 0L
     @Volatile var arrow: String = ""
-    val angleFlow = kotlinx.coroutines.flow.MutableStateFlow(0f)
+    val angleFlow = MutableStateFlow80f)
     var angle: Float
         get() = angleFlow.value
         set(v) { angleFlow.value = v }
@@ -36,7 +37,16 @@ class NavListenerService : NotificationListenerService() {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-        val all = ("$title $text $big " + remoteTextOf(this, n)).replace('\n', ' ')
+
+        val pkgCtx = try {
+            createPackageContext(sbn.packageName, Context.CONTEXT_IGNORE_SECURITY)
+        } catch (e: Exception) {
+            this
+        }
+        val remote = remoteTextOf(pkgCtx, n)
+        val icons = iconResourceNames(pkgCtx, n)
+        val extraText = extrasTextOf(n)
+        val all = cleanNav("$title $text $big $remote $icons $extraText")
         if (all.isBlank()) return
         NavState.raw = all
 
@@ -44,47 +54,30 @@ class NavListenerService : NotificationListenerService() {
             .find(all)?.value
         NavState.distance.value = dist
 
-        val lower = all.lowercase()
-        val glyphDir = when {
-            all.contains("\u21B0") || all.contains("\u2B05") || all.contains("\u2190") -> "left"
-            all.contains("\u21B1") || all.contains("\u27A1") || all.contains("\u2192") -> "right"
-            all.contains("\u21BA") || all.contains("\u27F2") -> "uturn"
-            else -> null
-        }
-        val dir = glyphDir ?: when {
-            lower.contains("разворот") -> "uturn"
-            lower.contains("налево") || lower.contains("левый") || lower.contains("левее") || lower.contains("держитесь левее") -> "left"
-            lower.contains("поверните направо") || lower.contains("съезд направо") || lower.contains("перестро") && lower.contains("прав") -> "right"
-            lower.contains("поверните налево") || lower.contains("съезд налево") || lower.contains("перестро") && lower.contains("лев") -> "left"
-            lower.contains("направо") || lower.contains("правый") || lower.contains("правее") || lower.contains("держитесь правее") -> "right"
-            lower.contains("turn right") -> "right"
-            lower.contains("turn left") -> "left"
-            lower.contains("u-turn") -> "uturn"
-            lower.contains("кругов") -> "round"
-            lower.contains("прямо") || lower.contains("продолжайте") -> "straight"
-            lower.contains("прибы") -> "finish"
-            else -> null
-        }
-        NavState.maneuver.value = dir ?: NavState.maneuver.value
+        val dir = directionOf(all)
         if (dir != null) {
+            NavState.maneuver.value = dir
             NavState.angle = when (dir) {
                 "left" -> -90f
                 "right" -> 90f
                 "uturn", "finish" -> 180f
                 else -> 0f
             }
-        }
-        NavState.arrow = when (dir) {
-            "left" -> "←"
-            "right" -> "→"
-            "uturn" -> "↺"
-            "finish" -> "⚑"
-            else -> "↑"
+            NavState.arrow = when (dir) {
+                "left" -> "←"
+                "right" -> "→"
+                "uturn" -> "↺"
+                "finish" -> "⚑"
+                else -> "↑"
+            }
+        } else if (NavState.arrow.isEmpty()) {
+            NavState.arrow = "↑"
         }
         NavState.active = true
         NavState.updated = System.currentTimeMillis()
 
-        val street = text.replace(Regex("\\d+[.,]?\\d*\\s*(?:м|км)", RegexOption.IGNORE_CASE), "").trim()
+        val street = text.replace(Regex("\\d+[.,]?\\d*\\s*(?:м|км)", RegexOption.IGNORE_CASE), "")
+            .trim().trim(',', ';', '-', '•', '|').trim()
         NavState.street.value = street.ifBlank { null }
 
         val lim = Regex("(?:ограничение|лимит|знак)\\D{0,12}(\\d{2,3})", RegexOption.IGNORE_CASE)
@@ -109,28 +102,53 @@ class NavListenerService : NotificationListenerService() {
     }
 }
 
-
-private fun remoteTextOf(ctx: android.content.Context, n: android.app.Notification): String {
-    val views = n.bigContentView ?: n.contentView ?: return ""
-    return try {
-        val parent = android.widget.FrameLayout(ctx)
-        val root = views.apply(ctx, parent)
-        val sb = StringBuilder()
-        fun walk(v: android.view.View?) {
-            v?.contentDescription?.let { sb.append(' ').append(it) }
-            when (v) {
-                is android.widget.TextView -> sb.append(' ').append(v.text ?: "")
-                is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-        }
-        walk(root)
-        (sb.toString() + " " + iconWords(ctx, n)).trim()
-    } catch (e: Exception) {
-        ""
-    }
+private fun directionOf(all: String): String? {
+    val lower = all.lowercase()
+    if (all.contains("\u21BA") || all.contains("\u27F2") || all.contains("\u21B6") || all.contains("\u21B7") ||
+        lower.contains("uturn") || lower.contains("u-turn") || lower.contains("u_turn") || lower.contains("u turn")
+    ) return "uturn"
+    if (all.contains("\u21B0") || all.contains("\u2B05") || all.contains("\u2190") || all.contains("\u21D0")) return "left"
+    if (all.contains("\u21B1") || all.contains("\u27A1") || all.contains("\u2192") || all.contains("\u21D2")) return "right"
+    if (lower.contains("разворот")) return "uturn"
+    if (lower.contains("кругов") || lower.contains("roundabout")) return "round"
+    if (lower.contains("прибы") || lower.contains("finish") || lower.contains("arrive")) return "finish"
+    if (lower.contains("налево") || lower.contains("левый") || lower.contains("левее") ||
+        lower.contains("держитесь левее") || lower.contains("turn left") || lower.contains("keep left") ||
+        lower.contains("left") || Regex("\\blev\\b").containsMatchIn(lower)
+    ) return "left"
+    if (lower.contains("направо") || lower.contains("правый") || lower.contains("правее") ||
+        lower.contains("держитесь правее") || lower.contains("turn right") || lower.contains("keep right") ||
+        lower.contains("right") || Regex("\\bprav\\b").containsMatchIn(lower)
+    ) return "right"
+    if (lower.contains("прямо") || lower.contains("продолжайте") || lower.contains("straight") ||
+        lower.contains("continue") || lower.contains("forward")
+    ) return "straight"
+    return null
 }
 
-private fun iconWords(ctx: android.content.Context, n: android.app.Notification): String {
+private fun remoteTextOf(ctx: Context, n: Notification): String {
+    val sb = StringBuilder()
+    for (views in listOfNotNull(n.bigContentView, n.contentView)) {
+        try {
+            val parent = android.widget.FrameLayout(ctx)
+            val root = views.apply(ctx, parent)
+            fun walk(v: android.view.View?) {
+                if (v == null) return
+                v.contentDescription?.let { if (it.isNotBlank()) sb.append(' ').append(it) }
+                when (v) {
+                    is android.widget.TextView -> if (v.text?.isNotBlank() == true) sb.append(' ').append(v.text)
+                    is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                    else -> {}
+                }
+            }
+            walk(root)
+        } catch (e: Exception) {
+        }
+    }
+    return sb.toString().trim()
+}
+
+private fun iconResourceNames(ctx: Context, n: Notification): String {
     val sb = StringBuilder()
     for (rv in listOfNotNull(n.bigContentView, n.contentView)) {
         try {
@@ -140,43 +158,58 @@ private fun iconWords(ctx: android.content.Context, n: android.app.Notification)
             for (a in actions) {
                 val ac = a ?: continue
                 val mf = ac.javaClass.getDeclaredField("methodName").apply { isAccessible = true }
-                if ((mf.get(ac) as? String) != "setImageResource") continue
+                val method = mf.get(ac) as? String ?: continue
                 val af = ac.javaClass.getDeclaredField("mArgs").apply { isAccessible = true }
                 val args = af.get(ac) as? Array<*> ?: continue
-                val id = args.getOrNull(1) as? Int ?: continue
-                sb.append(' ').append(try {
-                    ctx.resources.getResourceEntryName(id).replace('_', ' ')
-                } catch (e: Exception) { "" })
+                when (method) {
+                    "setImageResource", "setImageViewResource" -> {
+                        val id = args.getOrNull(1) as? Int
+                        if (id != null) {
+                            try {
+                                sb.append(' ').append(ctx.resources.getResourceEntryName(id).replace('_', ' '))
+                            } catch (e: Exception) {
+                            }
+                        }
+                    }
+                    "setContentDescription", "setTextViewText", "setContentTitle", "setContentText" -> {
+                        val t = args.getOrNull(1)?.toString()
+                        if (!t.isNullOrBlank()) sb.append(' ').append(t)
+                    }
+                }
             }
         } catch (e: Exception) {
         }
     }
-    NavState.raw = "ICONS:" + sb.toString().trim()
-    val low = sb.toString().lowercase()
-    val a = when {
-        low.contains("uturn") || low.contains("u turn") || low.contains("u_turn") ||
-            low.contains("\u21ba") || low.contains("\u21b6") -> 180f
-        low.contains("left") || low.contains("lev") || low.contains("\u2190") ||
-            low.contains("\u2b05") || low.contains("\u21b0") || low.contains("\u21b2") -> -90f
-        low.contains("right") || low.contains("prav") || low.contains("\u2192") ||
-            low.contains("\u27a1") || low.contains("\u21b1") || low.contains("\u21b3") -> 90f
-        low.contains("round") || low.contains("krug") -> 0f
-        else -> null
+    return sb.toString().trim()
+}
+
+private fun extrasTextOf(n: Notification): String {
+    val sb = StringBuilder()
+    val ex = n.extras ?: return ""
+    for (key in ex.keySet()) {
+        val v = ex.get(key)
+        if (v is CharSequence) sb.append(' ').append(v.toString())
+        if (v is Array<*>) for (e in v) if (e is CharSequence) sb.append(' ').append(e.toString())
     }
-    if (a != null) {
-        NavState.angle = a
-        NavState.arrow = when {
-            a < 0f -> "\u2190"
-            a > 0f && a < 180f -> "\u2192"
-            a >= 180f -> "\u21ba"
-            else -> "\u2191"
-        }
+    for (a in n.actions ?: emptyArray()) {
+        val t = a.title
+        if (t != null) sb.append(' ').append(t.toString())
     }
-    return when {
-        low.contains("uturn") || low.contains("u turn") -> "разворот"
-        low.contains("right") -> "направо"
-        low.contains("left") -> "налево"
-        low.contains("straight") || low.contains("continue") -> "прямо"
-        else -> ""
+    val ticker = n.tickerText
+    if (ticker != null) sb.append(' ').append(ticker.toString())
+    return sb.toString()
+}
+
+private fun cleanNav(raw: String): String {
+    val parts = raw
+        .replace('\u00A0', ' ')
+        .replace('\n', ' ')
+        .split("•", "|", "  ")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    val out = ArrayList<String>()
+    for (p in parts) {
+        if (out.none { it.equals(p, ignoreCase = true) }) out.add(p)
     }
+    return out.joinToString(" ").take(400)
 }

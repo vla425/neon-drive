@@ -446,10 +446,6 @@ private fun CarPanel(
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-                Text(
-                    "a=" + ang.toInt() + " " + com.neondrive.player.NavState.raw.take(120),
-                    color = Color(0xFFFFAA00), fontSize = 8.sp, lineHeight = 9.sp, maxLines = 3
-                )
                 NavArrow(ang)
                     if (dst.isNotBlank()) {
                     Spacer(Modifier.height(0.dp))
@@ -517,6 +513,18 @@ private fun CarPanel(
 
 @Composable
 private fun NavArrow(angleDeg: Float) {
+    var target by remember { mutableFloatStateOf(angleDeg) }
+    LaunchedEffect(angleDeg) {
+        var t = angleDeg
+        while (t - target > 180f) t -= 360f
+        while (t - target < -180f) t += 360f
+        target = t
+    }
+    val angle by animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+        label = "navArrowAngle"
+    )
     Canvas(Modifier.width(60.dp).height(68.dp)) {
         val w = size.width
         val h = size.height
@@ -527,7 +535,7 @@ private fun NavArrow(angleDeg: Float) {
         drawRect(tint, Offset(w / 2 - stemW / 2, hingeY), Size(stemW, h - hingeY))
         drawCircle(tint, stemW / 2f, Offset(w / 2, hingeY))
 
-        rotate(angleDeg, pivot = Offset(w / 2, hingeY)) {
+        rotate(angle, pivot = Offset(w / 2, hingeY)) {
             val headY = h * 0.28f
             val path = Path().apply {
                 moveTo(w / 2 - stemW / 2, hingeY + stemW * 0.35f)
