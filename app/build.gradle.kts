@@ -21,8 +21,8 @@ android {
         applicationId = "com.neondrive.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 136
-        versionName = "14.6"
+        versionCode = 137
+        versionName = "14.7"
     }
 
     buildTypes {
