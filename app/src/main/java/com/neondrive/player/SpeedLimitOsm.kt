@@ -89,7 +89,7 @@ object SpeedLimitOsm {
         val text: String = if (cached.contains("elements")) {
             cached
         } else {
-            val q = "[out:json][timeout:10];way(around:400," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
+            val q = "[out:json][timeout:10];way(around:60," + lat + "," + lon + ")[\"highway\"];out tags geom;"
             val mirrors = listOf(
                 "https://overpass.kumi.systems/api/interpreter",
                 "https://overpass.private.coffee/api/interpreter",
@@ -131,7 +131,7 @@ object SpeedLimitOsm {
         for (i in 0 until arr.length()) {
             val e = arr.optJSONObject(i) ?: continue
             val tags = e.optJSONObject("tags") ?: continue
-            val m = parseMax(tags.optString("maxspeed")) ?: continue
+            val m = parseMax(tags.optString("maxspeed")) ?: highwayDefault(tags.optString("highway")) ?: continue
             val g = e.optJSONArray("geometry") ?: continue
             val pts = ArrayList<DoubleArray>()
             for (j in 0 until g.length()) {
@@ -141,6 +141,19 @@ object SpeedLimitOsm {
             if (pts.size >= 2) out.add(Way(pts, m))
         }
         return out
+    }
+
+    private fun highwayDefault(h: String): Int? = when (h) {
+        "motorway" -> 110
+        "trunk" -> 90
+        "primary" -> 60
+        "secondary" -> 60
+        "tertiary" -> 60
+        "unclassified" -> 60
+        "residential" -> 20
+        "living_street" -> 20
+        "service" -> 20
+        else -> null
     }
 
     private fun parseMax(s: String): Int? {
