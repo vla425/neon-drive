@@ -1,0 +1,119 @@
+package com.neondrive.player
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+
+object SpeedLimitOsm {
+    val limit = MutableStateFlow<Int?>(null)
+
+    @Volatile private var ways: List<Way> = emptyList()
+    @Volatile private var lastFetch = 0L
+    private var lastLat = 0.0
+    private var lastLon = 0.0
+
+    data class Way(val pts: List<DoubleArray>, val max: Int)
+
+    fun onLocation(ctx: Context, lat: Double, lon: Double) {
+        if (ways.isNotEmpty()) limit.value = match(lat, lon)
+        if (System.currentTimeMillis() - lastFetch < 10 * 60_000L) return
+        if (ways.isNotEmpty() && abs(lat - lastLat) < 0.01 && abs(lon - lastLon) < 0.01) return
+        lastFetch = System.currentTimeMillis()
+        lastLat = lat
+        lastLon = lon
+        Thread {
+            runCatching { refresh(ctx, lat, lon) }
+        }.start()
+    }
+
+    private fun refresh(ctx: Context, lat: Double, lon: Double) {
+        val cellLat = floor(lat * 20).toInt()
+        val cellLon = floor(lon * 20).toInt()
+        val cache = File(ctx.filesDir, "osm_limits_" + cellLat + "_" + cellLon + ".json")
+        val text: String = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 30L * 24 * 3600 * 1000) {
+            cache.readText()
+        } else {
+            val q = "[out:json][25];way(around:5000," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
+            val c = URL("https://overpass-api.de/api/interpreter").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
+            val body = c.inputStream.bufferedReader().readText()
+            runCatching { cache.writeText(body) }
+            body
+        }
+        ways = parse(text)
+        limit.value = match(lat, lon)
+    }
+
+    private fun parse(json: String): List<Way> {
+        val arr = runCatching { JSONObject(json).optJSONArray("elements") }.getOrNull() ?: return emptyList()
+        val out = ArrayList<Way>()
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONObject(i) ?: continue
+            val tags = e.optJSONObject("tags") ?: continue
+            val m = parseMax(tags.optString("maxspeed")) ?: continue
+            val g = e.optJSONArray("geometry") ?: continue
+            val pts = ArrayList<DoubleArray>()
+            for (j in 0 until g.length()) {
+                val p = g.optJSONObject(j) ?: continue
+                pts.add(doubleArrayOf(p.optDouble("lat"), p.optDouble("lon")))
+            }
+            if (pts.size >= 2) out.add(Way(pts, m))
+        }
+        return out
+    }
+
+    private fun parseMax(s: String): Int? {
+        if (s.isBlank()) return null
+        val low = s.lowercase()
+        if (low.contains("urban")) return 60
+        if (low.contains("rural")) return 90
+        if (low.contains("motorway")) return 110
+        if (low.contains("living")) return 20
+        val n = Regex("\\d+").find(s)?.value?.toIntOrNull() ?: return null
+        return if (n in 10..150) n else null
+    }
+
+    private fun match(lat: Double, lon: Double): Int? {
+        var best = Double.MAX_VALUE
+        var v: Int? = null
+        for (w in ways) {
+            for (i in 0 until w.pts.size - 1) {
+                val d = segDist(lat, lon, w.pts[i], w.pts[i + 1])
+                if (d < best) {
+                    best = d
+                    v = w.max
+                }
+            }
+        }
+        return if (best <= 30.0) v else null
+    }
+
+    private fun segDist(la: Double, lo: Double, a: DoubleArray, b: DoubleArray): Double {
+        val k = 111320.0
+        val cs = cos(Math.toRadians(la))
+        val x = lo * k * cs
+        val y = la * k
+        val ax = a[1] * k * cs
+        val ay = a[0] * k
+        val bx = b[1] * k * cs
+        val by = b[0] * k
+        val dx = bx - ax
+        val dy = by - ay
+        val l2 = dx * dx + dy * dy
+        val t = if (l2 == 0.0) 0.0 else (((x - ax) * dx + (y - ay) * dy) / l2).coerceIn(0.0, 1.0)
+        return hypot(x - (ax + t * dx), y - (ay + t * dy))
+    }
+}

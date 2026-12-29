@@ -45,6 +45,7 @@ class SpeedTracker(private val context: Context) : LocationListener {
         val ms = if (location.hasSpeed()) location.speed else 0f
         kmh = if (ms < 0.8f) 0 else (ms * 3.6f).roundToInt()
         lastFix = SystemClock.elapsedRealtime()
+        SpeedLimitOsm.onLocation(context, location.latitude, location.longitude)
     }
 
     @Deprecated("Deprecated in Java")
