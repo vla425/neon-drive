@@ -5,7 +5,6 @@ plugins {
 }
 
 android {
-    buildConfigField("String", "MAPKIT_KEY", "\"${project.findProperty("MAPKIT_KEY") ?: ""}\"")
     signingConfigs {
         create("stable") {
             storeFile = file("release.jks")
@@ -19,6 +18,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        buildConfigField("String", "MAPKIT_KEY", "\"${project.findProperty("MAPKIT_KEY") ?: ""}\"")
         applicationId = "com.neondrive.player"
         minSdk = 23
         targetSdk = 35
@@ -38,7 +38,9 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures {
-        buildConfig = true compose = true }
+        buildConfig = true
+        compose = true
+    }
 }
 
 dependencies {
