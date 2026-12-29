@@ -202,3 +202,47 @@ fun MapScreen() {
         }
     }
 }
+
+@Composable
+fun MapCanvas(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val horizon = h * 0.28f
+        val topHalf = w * 0.05f
+        val bottomHalf = w * 0.46f
+
+        val road = Path().apply {
+            moveTo(cx - topHalf, horizon)
+            lineTo(cx + topHalf, horizon)
+            lineTo(cx + bottomHalf, h)
+            lineTo(cx - bottomHalf, h)
+            close()
+        }
+        drawPath(road, Color(0xFF20262F))
+
+        drawLine(
+            Color(0xFF00D8FF), Offset(cx - topHalf, horizon), Offset(cx - bottomHalf, h),
+            strokeWidth = 3f, cap = StrokeCap.Round
+        )
+        drawLine(
+            Color(0xFF00D8FF), Offset(cx + topHalf, horizon), Offset(cx + bottomHalf, h),
+            strokeWidth = 3f, cap = StrokeCap.Round
+        )
+
+        val count = 18
+        for (i in 0 until count) {
+            val z = (i.toFloat() / count)
+            val nextZ = ((i + 0.55f) / count)
+            val y1 = horizon + (h - horizon) * (z * z)
+            val y2 = horizon + (h - horizon) * (nextZ * nextZ)
+            if (y2 - y1 < 2f) continue
+            drawLine(
+                Color(0xFFE8E8F0).copy(alpha = (40 + 200 * z).toInt().coerceIn(40, 240) / 255f),
+                Offset(cx, y1), Offset(cx, y2),
+                strokeWidth = 2f + 8f * z, cap = StrokeCap.Round
+            )
+        }
+    }
+}

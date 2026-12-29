@@ -22,7 +22,7 @@ android {
         applicationId = "com.neondrive.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 179
+        versionCode = 178
         versionName = "14.22"
     }
 
@@ -44,6 +44,7 @@ android {
 }
 
 dependencies {
+    implementation("com.yandex.android:maps.mobile:4.7.0-full")
     implementation("org.maplibre.gl:android-sdk:11.5.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
