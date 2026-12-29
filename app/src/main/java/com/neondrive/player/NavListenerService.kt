@@ -13,10 +13,10 @@ object NavState {
     @Volatile var active: Boolean = false
     @Volatile var updated: Long = 0L
     @Volatile var arrow: String = ""
-    private val angleState = androidx.compose.runtime.mutableStateOf(0f)
+    val angleFlow = kotlinx.coroutines.flow.MutableStateFlow(0f)
     var angle: Float
-        get() = angleState.value
-        set(v) { angleState.value = v }
+        get() = angleFlow.value
+        set(v) { angleFlow.value = v }
     @Volatile var raw: String = ""
 }
 

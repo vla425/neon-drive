@@ -418,7 +418,7 @@ private fun CarPanel(
         }) {
         CarScene(speedKmh, Modifier.fillMaxSize())
         if (com.neondrive.player.NavState.active) {
-            val ang = com.neondrive.player.NavState.angle
+            val ang by com.neondrive.player.NavState.angleFlow.collectAsState()
             val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
             Column(
                 Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
