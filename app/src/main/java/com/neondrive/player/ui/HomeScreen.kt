@@ -436,6 +436,16 @@ private fun CarPanel(
                 Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val camAlert by com.neondrive.player.SpeedCams.alert.collectAsState()
+                if (camAlert != null) {
+                    Text(
+                        camAlert!!,
+                        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(Color(0xCCB00020), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
                 NavArrow(ang)
                 Text(
                     "a=" + ang.toInt() + " " + com.neondrive.player.NavState.raw.take(120),

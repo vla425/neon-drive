@@ -28,6 +28,7 @@ class SpeedTracker(private val context: Context) : LocationListener {
         if (!granted) return
         runCatching {
             manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
+        SpeedCams.load(context)
             started = true
         }
     }
@@ -46,6 +47,7 @@ class SpeedTracker(private val context: Context) : LocationListener {
         kmh = if (ms < 0.8f) 0 else (ms * 3.6f).roundToInt()
         lastFix = SystemClock.elapsedRealtime()
         SpeedLimitOsm.onLocation(context, location.latitude, location.longitude)
+        SpeedCams.onLocation(location.latitude, location.longitude)
     }
 
     @Deprecated("Deprecated in Java")
