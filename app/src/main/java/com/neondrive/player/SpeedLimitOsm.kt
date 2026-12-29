@@ -89,7 +89,7 @@ object SpeedLimitOsm {
         val text: String = if (cached.contains("elements")) {
             cached
         } else {
-            val q = "[out:json][timeout:25];way(around:1200," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
+            val q = "[out:json][timeout:10];way(around:400," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
             val mirrors = listOf(
                 "https://overpass.kumi.systems/api/interpreter",
                 "https://overpass.private.coffee/api/interpreter",
