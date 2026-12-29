@@ -31,6 +31,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.neondrive.player.BuildConfig
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.neondrive.player.RouteProvider
 import com.yandex.mapkit.MapKitFactory
 import com.yandex.mapkit.user_location.UserLocationLayer
 import com.yandex.mapkit.geometry.Point
@@ -109,6 +112,18 @@ fun MapScreen() {
         ActivityResultContracts.RequestPermission()
     ) { }
     var userLayer by remember { mutableStateOf<UserLocationLayer?>(null) }
+    val destState = remember { mutableStateOf<com.yandex.mapkit.geometry.Point?>(null) }
+    val routeInfo = remember { mutableStateOf("") }
+    LaunchedEffect(destState.value) {
+        val dst = destState.value ?: return@LaunchedEffect
+        val from = userLayer?.cameraPosition()?.target ?: return@LaunchedEffect
+        val r = withContext(Dispatchers.IO) { RouteProvider.fetch(from, dst) } ?: return@LaunchedEffect
+        mapView?.map?.mapObjects?.clear()
+        mapView?.map?.mapObjects?.addPolyline(com.yandex.mapkit.geometry.Polyline(r.points))
+        val km = "%.1f".format(java.util.Locale.US, r.distanceMeters / 1000)
+        val min = (r.durationSeconds / 60).toInt()
+        routeInfo.value = "$km км · $min мин"
+    }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var query by remember { mutableStateOf("") }
 
@@ -132,6 +147,12 @@ fun MapScreen() {
                     userLayer = MapKitFactory.getInstance().createUserLocationLayer(mapWindow)
                     userLayer?.isVisible = true
                     userLayer?.isHeadingEnabled = true
+                    map.addInputListener(object : com.yandex.mapkit.map.InputListener {
+                        override fun onMapTap(map: com.yandex.mapkit.Map, point: com.yandex.mapkit.geometry.Point) {
+                            destState.value = point
+                        }
+                        override fun onMapLongTap(map: com.yandex.mapkit.Map, point: com.yandex.mapkit.geometry.Point) {}
+                    })
                     mapView = this
                 }
             }
