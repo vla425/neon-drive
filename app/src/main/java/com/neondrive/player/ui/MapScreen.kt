@@ -31,6 +31,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
 
 class MapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,6 +148,7 @@ fun updateRoute(map: MapLibreMap, points: List<LatLng>) {
         src.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
         return
     }
-    val line = LineString.fromLngLats(points)
+    val pts = points.map { Point.fromLngLat(it.longitude, it.latitude) }
+    val line = LineString.fromLngLats(pts)
     src.setGeoJson(Feature.fromGeometry(line))
 }
