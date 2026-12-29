@@ -1,5 +1,6 @@
 package com.neondrive.player.ui
 
+private const val STYLE_OSM = """{"version":8,"sources":{"osm":{"type":"raster","tiles":["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],"tileSize":256,"maxzoom":19,"attribution":"(c) OpenStreetMap"}},"layers":[{"id":"bg","type":"background","paint":{"background-color":"#e8e8e8"}},{"id":"osm","type":"raster","source":"osm"}]}"""
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Location
@@ -79,7 +80,7 @@ fun MapScreen() {
                     onCreate(null)
                     getMapAsync { m ->
                         map = m
-                        m.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                        m.setStyle(STYLE_OSM)
                             val empty = FeatureCollection.fromFeatures(emptyArray())
                             val src = org.maplibre.android.style.sources.GeoJsonSource("route", empty)
                             style.addSource(src)
@@ -197,7 +198,7 @@ fun MapCanvas(modifier: Modifier = Modifier) {
                 onResume()
                 getMapAsync { m ->
                     map = m
-                    m.setStyle(if (isNight) STYLE_DARK else STYLE_URL)
+                    m.setStyle(STYLE_OSM)
                 }
             }
         }
