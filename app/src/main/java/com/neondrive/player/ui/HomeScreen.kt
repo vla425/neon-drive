@@ -428,7 +428,7 @@ private fun CarPanel(
                 }
             )
         }) {
-        CarScene(speedKmh, Modifier.fillMaxSize())
+        MapCanvas(Modifier.fillMaxSize())
         if (com.neondrive.player.NavState.active) {
             val ang by com.neondrive.player.NavState.angleFlow.collectAsState()
             val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
@@ -470,28 +470,6 @@ private fun CarPanel(
                             modifier = Modifier.widthIn(max = 200.dp))
                     }
                 }
-            }
-        }
-        Box(
-            Modifier.align(Alignment.BottomCenter)
-                .fillMaxWidth(0.60f)
-                .fillMaxHeight(0.44f)
-                .padding(bottom = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (carFile != null) {
-                AsyncImage(
-                    model = carFile,
-                    contentDescription = "Hyundai Sonata",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().offset {
-                        IntOffset((carX * panelW).roundToInt(), (carY * panelH).roundToInt())
-                    }
-                )
-            } else {
-                CarSilhouette(Modifier.fillMaxSize().offset {
-                    IntOffset((carX * panelW).roundToInt(), (carY * panelH).roundToInt())
-                })
             }
         }
         var tick by remember { mutableStateOf(0L) }

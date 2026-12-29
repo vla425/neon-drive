@@ -152,3 +152,53 @@ fun updateRoute(map: MapLibreMap, points: List<LatLng>) {
     val line = LineString.fromLngLats(pts)
     src.setGeoJson(Feature.fromGeometry(line))
 }
+
+@Composable
+fun MapCanvas(modifier: Modifier = Modifier) {
+    var lat by remember { mutableStateOf(61.2531) }
+    var lon by remember { mutableStateOf(73.1881) }
+    var bearing by remember { mutableStateOf(0f) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    DisposableEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return@DisposableEffect onDispose {}
+        val lm = context.getSystemService(LocationManager::class.java)
+        val listener = object : LocationListener {
+            override fun onLocationChanged(l: Location) {
+                lat = l.latitude
+                lon = l.longitude
+                if (l.hasBearing()) bearing = l.bearing
+            }
+            override fun onProviderEnabled(p: String) {}
+            override fun onProviderDisabled(p: String) {}
+        }
+        runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 1f, listener, Looper.getMainLooper()) }
+        onDispose { runCatching { lm.removeUpdates(listener) } }
+    }
+
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            MapView(ctx).apply {
+                onCreate(null)
+                getMapAsync { m ->
+                    map = m
+                    m.setStyle("https://tiles.openfreemap.org/styles/liberty")
+                }
+            }
+        }
+    )
+
+    LaunchedEffect(lat, lon, bearing, map) {
+        val m = map ?: return@LaunchedEffect
+        m.cameraPosition = CameraPosition.Builder()
+            .target(LatLng(lat, lon))
+            .zoom(16.5)
+            .tilt(50.0)
+            .bearing(bearing.toDouble())
+            .build()
+    }
+}
