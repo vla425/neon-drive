@@ -34,7 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.neondrive.player.RouteProvider
-import com.yandex.mapkit.map.MapKitFactory
+import com.yandex.mapkit.MapKitFactory
 import com.yandex.mapkit.user_location.UserLocationLayer
 import com.yandex.mapkit.geometry.Point
 import com.yandex.mapkit.map.CameraPosition
