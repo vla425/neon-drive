@@ -87,7 +87,7 @@ object SpeedLimitOsm {
         val text: String = if (cached.contains("elements")) {
             cached
         } else {
-            val q = "[out:json][25];way(around:5000," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
+            val q = "[out:json][25];way(around:1200," + lat + "," + lon + ")[\"maxspeed\"];out tags geom;"
             val mirrors = listOf(
                 "https://overpass.kumi.systems/api/interpreter",
                 "https://overpass.private.coffee/api/interpreter",
@@ -105,6 +105,7 @@ object SpeedLimitOsm {
                     c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
                     c.inputStream.bufferedReader().readText()
                 }.getOrNull()
+                status.value = "net " + m.substringAfter("//").substringBefore("/") + " " + (body?.length ?: -1)
                 if (body != null && body.contains("elements")) break
             }
             val text = body ?: return
