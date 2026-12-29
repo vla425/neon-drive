@@ -131,7 +131,7 @@ fun MapScreen() {
             val h = size.height
             val cx = w / 2f
             val horizon = h * 0.30f
-            val topHalf = w * 0.05f
+            val topHalf = 0f
             val bottomHalf = w * 0.46f
 
             val road = Path().apply {
@@ -210,7 +210,7 @@ fun MapCanvas(modifier: Modifier = Modifier) {
         val h = size.height
         val cx = w / 2f
         val horizon = h * 0.28f
-        val topHalf = w * 0.05f
+        val topHalf = 0f
         val bottomHalf = w * 0.46f
 
         val road = Path().apply {

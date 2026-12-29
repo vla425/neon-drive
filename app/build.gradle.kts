@@ -44,7 +44,6 @@ android {
 }
 
 dependencies {
-    implementation("com.yandex.android:maps.mobile:4.7.0-full")
     implementation("org.maplibre.gl:android-sdk:11.5.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
