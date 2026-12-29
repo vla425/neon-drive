@@ -151,6 +151,7 @@ private fun iconWords(ctx: android.content.Context, n: android.app.Notification)
         } catch (e: Exception) {
         }
     }
+    NavState.raw = "ICONS:" + sb.toString().trim()
     val low = sb.toString().lowercase()
     val a = when {
         low.contains("uturn") || low.contains("u turn") || low.contains("u_turn") -> 180f
