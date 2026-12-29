@@ -265,11 +265,15 @@ fun FollowUser(mapView: MapView?, userLayer: UserLocationLayer?) {
             val mv = mapView?.map
             if (cp != null && mv != null) {
                 val cur = mv.cameraPosition
-                mv.move(
-                    com.yandex.mapkit.map.CameraPosition(
-                        cp.target, cur.zoom, cur.azimuth, cur.tilt
+                val dx = cur.target.latitude - cp.target.latitude
+                val dy = cur.target.longitude - cp.target.longitude
+                if (dx * dx + dy * dy > 0.0009) {
+                    mv.move(
+                        com.yandex.mapkit.map.CameraPosition(
+                            cp.target, cur.zoom, cur.azimuth, cur.tilt
+                        )
                     )
-                )
+                }
             }
             delay(2000)
         }
