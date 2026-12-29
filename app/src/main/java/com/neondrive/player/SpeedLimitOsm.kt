@@ -166,7 +166,7 @@ object SpeedLimitOsm {
                 }
             }
         }
-        return if (best <= 30.0) v else null
+        return if (best <= 60.0) v else null
     }
 
     private fun segDist(la: Double, lo: Double, a: DoubleArray, b: DoubleArray): Double {
