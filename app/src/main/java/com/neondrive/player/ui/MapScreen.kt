@@ -261,7 +261,16 @@ fun MapCanvas(modifier: Modifier = Modifier) {
 fun FollowUser(mapView: MapView?, userLayer: UserLocationLayer?) {
     LaunchedEffect(userLayer) {
         while (true) {
-            userLayer?.cameraPosition()?.let { mapView?.map?.move(it) }
+            val cp = userLayer?.cameraPosition()
+            val mv = mapView?.map
+            if (cp != null && mv != null) {
+                val cur = mv.cameraPosition
+                mv.move(
+                    com.yandex.mapkit.map.CameraPosition(
+                        cp.target, cur.zoom, cur.azimuth, cur.tilt
+                    )
+                )
+            }
             delay(2000)
         }
     }
