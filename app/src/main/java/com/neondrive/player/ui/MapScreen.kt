@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.neondrive.player.BuildConfig
+import kotlinx.coroutines.delay
 import com.yandex.mapkit.MapKitFactory
+import com.yandex.mapkit.user_location.UserLocationLayer
 import com.yandex.mapkit.geometry.Point
 import com.yandex.mapkit.map.CameraPosition
 import com.yandex.mapkit.mapview.MapView
@@ -106,6 +108,7 @@ fun MapScreen() {
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+    var userLayer by remember { mutableStateOf<UserLocationLayer?>(null) }
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var query by remember { mutableStateOf("") }
 
@@ -126,6 +129,9 @@ fun MapScreen() {
                     map.isNightModeEnabled = isNightNow()
                     runCatching {
                     }
+                    userLayer = MapKitFactory.getInstance().createUserLocationLayer(mapWindow)
+                    userLayer?.isVisible = true
+                    userLayer?.isHeadingEnabled = true
                     mapView = this
                 }
             }
@@ -225,5 +231,15 @@ fun MapCanvas(modifier: Modifier = Modifier) {
         mapView?.map?.move(
             CameraPosition(Point(loc.lat, loc.lon), 15.5f, loc.bearing, 40f)
         )
+    }
+}
+
+@Composable
+fun FollowUser(mapView: MapView?, userLayer: UserLocationLayer?) {
+    LaunchedEffect(userLayer) {
+        while (true) {
+            userLayer?.cameraPosition()?.let { mapView?.map?.move(it) }
+            delay(2000)
+        }
     }
 }
