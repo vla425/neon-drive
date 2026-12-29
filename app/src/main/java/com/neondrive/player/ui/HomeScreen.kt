@@ -446,7 +446,6 @@ private fun CarPanel(
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-                NavArrow(ang)
                 Text(
                     "a=" + ang.toInt() + " " + com.neondrive.player.NavState.raw.take(120),
                     color = Color(0xFFFFAA00), fontSize = 8.sp, lineHeight = 9.sp, maxLines = 3
