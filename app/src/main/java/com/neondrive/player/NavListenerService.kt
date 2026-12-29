@@ -89,6 +89,8 @@ class NavListenerService : NotificationListenerService() {
 
         val lim = Regex("(?:ограничение|лимит|знак)\\D{0,12}(\\d{2,3})", RegexOption.IGNORE_CASE)
             .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: Regex("\\b(?:20|30|40|50|60|70|80|90|100|110|120|130)\\b(?!\\s*(?:м|км|мин|m))")
+                .find(all)?.value?.toIntOrNull()
         if (lim != null) NavState.limit.value = lim
     }
 
