@@ -135,8 +135,8 @@ private fun addLayers(m: MapLibreMap) {
 class MapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ensureHttp(this)
         runCatching { MapLibre.getInstance(this) }
+        ensureHttp(this)
         setContent { MapScreen() }
     }
 }
@@ -153,8 +153,8 @@ fun MapScreen() {
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 ensureHttp(ctx)
+                runCatching { MapLibre.getInstance(ctx.applicationContext) }
                 ensureHttp(ctx)
-            runCatching { MapLibre.getInstance(ctx.applicationContext) }
                 MapView(ctx).apply {
                     onCreate(null)
                     onStart()
@@ -259,8 +259,8 @@ fun MapCanvas(modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            ensureHttp(ctx)
             runCatching { MapLibre.getInstance(ctx.applicationContext) }
+            ensureHttp(ctx)
             MapView(ctx).apply {
                 onCreate(null)
                 onStart()
