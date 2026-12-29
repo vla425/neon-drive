@@ -14,6 +14,7 @@ import kotlin.math.floor
 import kotlin.math.hypot
 
 object SpeedLimitOsm {
+    private var started = false
     val limit = MutableStateFlow<Int?>(null)
     val status = MutableStateFlow("osm: start")
 
@@ -23,6 +24,27 @@ object SpeedLimitOsm {
     private var lastLon = 0.0
 
     data class Way(val pts: List<DoubleArray>, val max: Int)
+
+    fun begin(ctx: Context) {
+        if (started) return
+        started = true
+        try {
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+            val provider = if (lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER))
+                android.location.LocationManager.GPS_PROVIDER
+            else android.location.LocationManager.NETWORK_PROVIDER
+            lm.requestLocationUpdates(provider, 3000L, 0f, object : android.location.LocationListener {
+                override fun onLocationChanged(loc: android.location.Location) {
+                    Thread { onLocation(ctx.applicationContext, loc.latitude, loc.longitude) }.start()
+                }
+                override fun onProviderEnabled(p: String) {}
+                override fun onProviderDisabled(p: String) {}
+            }, android.os.Looper.getMainLooper())
+            Log.i("SpeedLimitOsm", "begin provider=" + provider)
+        } catch (e: Exception) {
+            Log.e("SpeedLimitOsm", "begin failed", e)
+        }
+    }
 
     fun onLocation(ctx: Context, lat: Double, lon: Double) {
         if (ways.isNotEmpty()) limit.value = match(lat, lon)
