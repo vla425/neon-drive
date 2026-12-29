@@ -83,9 +83,9 @@ object SpeedLimitOsm {
     private fun refresh(ctx: Context, lat: Double, lon: Double) {
         val cellLat = floor(lat * 20).toInt()
         val cellLon = floor(lon * 20).toInt()
-        val cache = File(ctx.filesDir, "osm_limits_" + cellLat + "_" + cellLon + ".json")
+        val cache = File(ctx.filesDir, "osm2_limits_" + cellLat + "_" + cellLon + ".json")
         status.value = "cache? " + cache.exists()
-        val cached = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 30L * 24 * 3600 * 1000) cache.readText() else ""
+        val cached = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 24 * 3600 * 1000) cache.readText() else ""
         val text: String = if (cached.contains("elements")) {
             cached
         } else {
