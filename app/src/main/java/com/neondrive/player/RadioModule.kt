@@ -7,7 +7,6 @@ import android.content.ServiceConnection
 import android.media.AudioManager
 import android.os.IBinder
 import android.os.Parcel
-import android.os.SystemClock
 import android.view.KeyEvent
 
 /**
@@ -254,9 +253,8 @@ object RadioModule {
     private fun dispatchMediaKey(ctx: Context, keyCode: Int): Boolean {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
         return runCatching {
-            val now = SystemClock.uptimeMillis()
-            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode))
-            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
             true
         }.getOrDefault(false)
     }
