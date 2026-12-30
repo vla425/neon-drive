@@ -1,6 +1,13 @@
 package com.neondrive.player
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
@@ -8,121 +15,229 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 object SpeedLimitOsm {
-    private var started = false
+    private const val TILE_DEG = 0.005
+    private const val FETCH_RADIUS_M = 420
+    private const val CACHE_TTL_MS = 30L * 24 * 3600 * 1000
+    private const val MATCH_RADIUS_M = 120.0
+
     val limit = MutableStateFlow<Int?>(null)
     val status = MutableStateFlow("osm: start")
 
-    @Volatile private var ways: List<Way> = emptyList()
-    @Volatile private var lastFetch = 0L
-    private var lastLat = 0.0
-    private var lastLon = 0.0
+    private data class Way(
+        val pts: List<DoubleArray>,
+        val max: Int?,
+        val maxForward: Int?,
+        val maxBackward: Int?
+    )
 
-    data class Way(val pts: List<DoubleArray>, val max: Int)
+    private val worker = Executors.newSingleThreadExecutor()
+    private val fetcher = Executors.newSingleThreadExecutor()
+
+    @Volatile private var started = false
+    @Volatile private var ways: List<Way> = emptyList()
+    @Volatile private var loadedTile = ""
+    @Volatile private var desiredTile = ""
+    @Volatile private var fetchingTile = ""
+    @Volatile private var failedTile = ""
+    @Volatile private var failedAt = 0L
+    @Volatile private var lastBearing: Float? = null
+    @Volatile private var latestLat = Double.NaN
+    @Volatile private var latestLon = Double.NaN
+    @Volatile private var lastLat = Double.NaN
+    @Volatile private var lastLon = Double.NaN
+    @Volatile private var lastCallAt = 0L
 
     fun begin(ctx: Context) {
-        if (ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
-            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        val app = ctx.applicationContext
+        val fine = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
             status.value = "no perm"
             return
         }
         if (started) return
         started = true
         try {
-            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
-            val lis = object : android.location.LocationListener {
-                override fun onLocationChanged(loc: android.location.Location) {
-                    status.value = "gps " + loc.latitude
-                    Thread { onLocation(ctx.applicationContext, loc.latitude, loc.longitude) }.start()
+            val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val lis = object : LocationListener {
+                override fun onLocationChanged(loc: Location) {
+                    onLocation(
+                        app, loc.latitude, loc.longitude,
+                        if (loc.hasBearing() && loc.hasSpeed() && loc.speed > 0.8f) loc.bearing else null
+                    )
                 }
-                override fun onProviderEnabled(p: String) {}
-                override fun onProviderDisabled(p: String) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
             }
-            var any = false
-            for (pvd in listOf(android.location.LocationManager.GPS_PROVIDER,
-                               android.location.LocationManager.NETWORK_PROVIDER)) {
+            for (pvd in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
                 if (runCatching { lm.isProviderEnabled(pvd) }.getOrDefault(false)) {
-                    runCatching { lm.requestLocationUpdates(pvd, 1000L, 0f, lis, android.os.Looper.getMainLooper()) }
-                    any = true
+                    runCatching { lm.requestLocationUpdates(pvd, 1000L, 0f, lis, Looper.getMainLooper()) }
                 }
             }
-            val last = runCatching { lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) }
-                .getOrNull()
-                ?: runCatching { lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) }.getOrNull()
+            val last = runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+                ?: runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
             if (last != null) {
-                Thread { onLocation(ctx.applicationContext, last.latitude, last.longitude) }.start()
+                onLocation(
+                    app, last.latitude, last.longitude,
+                    if (last.hasBearing() && last.hasSpeed() && last.speed > 0.8f) last.bearing else null
+                )
             }
-            val provider = if (any) "live" else "off"
-            Log.i("SpeedLimitOsm", "begin provider=" + provider)
+            status.value = "live"
         } catch (e: Exception) {
             Log.e("SpeedLimitOsm", "begin failed", e)
+            status.value = "begin err " + e.message
         }
     }
 
-    fun onLocation(ctx: Context, lat: Double, lon: Double) {
-        status.value = "got " + lat
-        if (ways.isNotEmpty()) limit.value = match(lat, lon)
-        status.value = "w=" + ways.size + " d=" + lastDist.toInt() + " l=" + limit.value + " " + netInfo
-        if (System.currentTimeMillis() - lastFetch < 10 * 60_000L) return
-        if (ways.isNotEmpty() && abs(lat - lastLat) < 0.01 && abs(lon - lastLon) < 0.01) return
-        lastFetch = System.currentTimeMillis()
-        lastLat = lat
-        lastLon = lon
-        Thread {
-            runCatching { refresh(ctx, lat, lon) }.onFailure { netInfo = "err " + it.message }
-        }.start()
-    }
-
-    @Volatile private var netInfo = ""
-
-    private fun refresh(ctx: Context, lat: Double, lon: Double) {
-        val cellLat = floor(lat * 20).toInt()
-        val cellLon = floor(lon * 20).toInt()
-        val cache = File(ctx.filesDir, "osm2_limits_" + cellLat + "_" + cellLon + ".json")
-        status.value = "cache? " + cache.exists()
-        val cached = if (cache.exists() && System.currentTimeMillis() - cache.lastModified() < 24 * 3600 * 1000) cache.readText() else ""
-        val text: String = if (cached.contains("elements")) {
-            cached
-        } else {
-            val q = "[out:json][timeout:10];way(around:60," + lat + "," + lon + ")[\"highway\"];out tags geom;"
-            val mirrors = listOf(
-                "https://overpass.kumi.systems/api/interpreter",
-                "https://overpass.private.coffee/api/interpreter",
-                "https://overpass-api.de/api/interpreter"
-            )
-            var body: String? = null
-            for (m in mirrors) {
-                body = runCatching {
-                    val c = URL(m).openConnection() as HttpURLConnection
-                    c.requestMethod = "POST"
-                    c.doOutput = true
-                    c.connectTimeout = 15000
-                    c.readTimeout = 30000
-                    c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                    c.setRequestProperty("User-Agent", "NeonDrive/1.0")
-                    c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
-                    val code = c.responseCode
-                    if (code != 200) {
-                        val err = c.errorStream?.bufferedReader()?.readText()?.take(160) ?: ""
-                        throw RuntimeException("HTTP " + code + " " + err)
+    fun onLocation(ctx: Context, lat: Double, lon: Double, bearing: Float? = null) {
+        if (bearing != null && !bearing.isNaN()) lastBearing = bearing
+        val now = System.currentTimeMillis()
+        synchronized(this) {
+            if (lat == lastLat && lon == lastLon && now - lastCallAt < 400L) return
+            lastLat = lat
+            lastLon = lon
+            lastCallAt = now
+        }
+        latestLat = lat
+        latestLon = lon
+        val tile = tileKey(lat, lon)
+        desiredTile = tile
+        val app = ctx.applicationContext
+        worker.execute {
+            runCatching {
+                val key = desiredTile
+                if (key != loadedTile) {
+                    if (!loadTile(app, key)) {
+                        scheduleFetch(app, key)
                     }
-                    c.inputStream.bufferedReader().readText()
-                }.onFailure { netInfo = it.javaClass.simpleName + ":" + (it.message ?: "") }.getOrNull()
-                if (body != null) netInfo = m.substringAfter("//").substringBefore("/") + "=" + body.length
-                if (body != null && body.contains("elements")) break
-            }
-            val text = body ?: return
-            if (text.contains("elements")) runCatching { cache.writeText(text) }
-            text
+                }
+                val m = match(latestLat, latestLon, lastBearing)
+                if (m != null) {
+                    limit.value = m
+                    status.value = "tile " + loadedTile + " ways=" + ways.size + " lim=" + m
+                } else {
+                    status.value = "tile " + loadedTile + " ways=" + ways.size + " nomatch"
+                }
+            }.onFailure { status.value = "err " + it.message }
         }
-        ways = parse(text)
-        limit.value = match(lat, lon)
-        status.value = "got " + text.length + "b ways=" + ways.size + " lim=" + limit.value
+    }
+
+    private fun tileKey(lat: Double, lon: Double): String {
+        val a = floor(lat / TILE_DEG).toInt()
+        val b = floor(lon / TILE_DEG).toInt()
+        return a.toString() + "_" + b.toString()
+    }
+
+    private fun tileCenter(key: String): Pair<Double, Double> {
+        val p = key.split("_")
+        val a = p[0].toInt()
+        val b = p[1].toInt()
+        return Pair((a + 0.5) * TILE_DEG, (b + 0.5) * TILE_DEG)
+    }
+
+    private fun tileFile(ctx: Context, key: String): File {
+        val dir = File(ctx.filesDir, "osm_limits_v2")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, key + ".json")
+    }
+
+    private fun loadTile(ctx: Context, key: String): Boolean {
+        val f = tileFile(ctx, key)
+        if (!f.exists()) return false
+        if (System.currentTimeMillis() - f.lastModified() > CACHE_TTL_MS) return false
+        val text = runCatching { f.readText() }.getOrNull() ?: return false
+        if (!text.contains("\"elements\"")) return false
+        val parsed = parse(text)
+        if (parsed.isEmpty()) return false
+        ways = parsed
+        loadedTile = key
+        return true
+    }
+
+    private fun scheduleFetch(ctx: Context, key: String) {
+        synchronized(this) {
+            if (fetchingTile == key) return
+            val now = System.currentTimeMillis()
+            if (failedTile == key && now - failedAt < 15_000L) return
+            fetchingTile = key
+        }
+        val c = tileCenter(key)
+        fetcher.execute {
+            runCatching {
+                val text = downloadTile(c.first, c.second)
+                if (text != null) {
+                    runCatching { tileFile(ctx, key).writeText(text) }
+                    val parsed = parse(text)
+                    if (parsed.isNotEmpty()) {
+                        synchronized(this@SpeedLimitOsm) {
+                            if (desiredTile == key) {
+                                ways = parsed
+                                loadedTile = key
+                            }
+                        }
+                        failedTile = ""
+                    } else {
+                        failedTile = key
+                        failedAt = System.currentTimeMillis()
+                    }
+                } else {
+                    failedTile = key
+                    failedAt = System.currentTimeMillis()
+                }
+            }.onFailure {
+                failedTile = key
+                failedAt = System.currentTimeMillis()
+                status.value = "fetch err " + it.message
+            }
+            synchronized(this@SpeedLimitOsm) {
+                if (fetchingTile == key) fetchingTile = ""
+            }
+        }
+    }
+
+    private fun downloadTile(lat: Double, lon: Double): String? {
+        val roads = "^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"
+        val q = "[out:json][timeout:20];way(around:" + FETCH_RADIUS_M + "," + lat + "," + lon + ")[\"highway\"~\"" + roads + "\"];out tags geom;"
+        val mirrors = listOf(
+            "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter",
+            "https://overpass-api.de/api/interpreter"
+        )
+        var lastErr = ""
+        for (m in mirrors) {
+            val body = runCatching {
+                val c = URL(m).openConnection() as HttpURLConnection
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.connectTimeout = 8000
+                c.readTimeout = 25000
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                c.setRequestProperty("User-Agent", "NeonDrive/1.0 (github.com/vla425/neon-drive)")
+                c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
+                val code = c.responseCode
+                if (code != 200) {
+                    val err = c.errorStream?.bufferedReader()?.readText()?.take(100) ?: ""
+                    throw RuntimeException("HTTP " + code + " " + err)
+                }
+                c.inputStream.bufferedReader().use { it.readText() }
+            }.onFailure { lastErr = it.javaClass.simpleName + ":" + (it.message ?: "") }.getOrNull()
+            if (body != null && body.contains("\"elements\"")) {
+                status.value = "fetched " + m.substringAfter("//").substringBefore("/") + " " + body.length
+                return body
+            }
+        }
+        status.value = "fetch failed " + lastErr
+        return null
     }
 
     private fun parse(json: String): List<Way> {
@@ -131,34 +246,24 @@ object SpeedLimitOsm {
         for (i in 0 until arr.length()) {
             val e = arr.optJSONObject(i) ?: continue
             val tags = e.optJSONObject("tags") ?: continue
-            val m = parseMax(tags.optString("maxspeed")) ?: highwayDefault(tags.optString("highway")) ?: continue
+            val base = parseMax(tags.optString("maxspeed")) ?: highwayDefault(tags.optString("highway")) ?: continue
+            val fwd = parseMax(tags.optString("maxspeed:forward"))
+            val bwd = parseMax(tags.optString("maxspeed:backward"))
             val g = e.optJSONArray("geometry") ?: continue
             val pts = ArrayList<DoubleArray>()
             for (j in 0 until g.length()) {
                 val p = g.optJSONObject(j) ?: continue
                 pts.add(doubleArrayOf(p.optDouble("lat"), p.optDouble("lon")))
             }
-            if (pts.size >= 2) out.add(Way(pts, m))
+            if (pts.size >= 2) out.add(Way(pts, base, fwd, bwd))
         }
         return out
-    }
-
-    private fun highwayDefault(h: String): Int? = when (h) {
-        "motorway" -> 110
-        "trunk" -> 90
-        "primary" -> 60
-        "secondary" -> 60
-        "tertiary" -> 60
-        "unclassified" -> 60
-        "residential" -> 20
-        "living_street" -> 20
-        "service" -> 20
-        else -> null
     }
 
     private fun parseMax(s: String): Int? {
         if (s.isBlank()) return null
         val low = s.lowercase()
+        if (low.contains("none")) return null
         if (low.contains("urban")) return 60
         if (low.contains("rural")) return 90
         if (low.contains("motorway")) return 110
@@ -167,38 +272,74 @@ object SpeedLimitOsm {
         return if (n in 10..150) n else null
     }
 
-    private var lastDist = -1.0
+    private fun highwayDefault(h: String): Int? = when (h) {
+        "motorway" -> 110
+        "motorway_link" -> 90
+        "trunk", "trunk_link" -> 90
+        "primary", "primary_link" -> 60
+        "secondary", "secondary_link" -> 60
+        "tertiary", "tertiary_link" -> 60
+        "unclassified", "residential", "road", "service" -> 60
+        "living_street" -> 20
+        else -> null
+    }
 
-    private fun match(lat: Double, lon: Double): Int? {
-        var best = Double.MAX_VALUE
-        var v: Int? = null
-        lastDist = -1.0
+    private fun match(lat: Double, lon: Double, bearing: Float?): Int? {
+        if (ways.isEmpty()) return null
+        if (bearing != null) {
+            val aligned = findMatch(lat, lon, bearing)
+            if (aligned != null) return aligned
+        }
+        return findMatch(lat, lon, null)
+    }
+
+    private fun findMatch(lat: Double, lon: Double, bearing: Float?): Int? {
+        val k = 111320.0
+        val cs = cos(Math.toRadians(lat))
+        val x = lon * k * cs
+        val y = lat * k
+        var bestScore = Double.MAX_VALUE
+        var bestLimit: Int? = null
         for (w in ways) {
             for (i in 0 until w.pts.size - 1) {
-                val d = segDist(lat, lon, w.pts[i], w.pts[i + 1])
-                if (d < best) {
-                    best = d
-                    v = w.max
+                val a = w.pts[i]
+                val b = w.pts[i + 1]
+                val ax = a[1] * k * cs
+                val ay = a[0] * k
+                val bx = b[1] * k * cs
+                val by = b[0] * k
+                val dx = bx - ax
+                val dy = by - ay
+                val l2 = dx * dx + dy * dy
+                val t = if (l2 == 0.0) 0.0 else (((x - ax) * dx + (y - ay) * dy) / l2).coerceIn(0.0, 1.0)
+                val d = hypot(x - (ax + t * dx), y - (ay + t * dy))
+                if (d > MATCH_RADIUS_M) continue
+                var align = 0.0
+                var forward = true
+                if (bearing != null && l2 > 1.0) {
+                    val hr = Math.toRadians(bearing.toDouble())
+                    val hx = sin(hr)
+                    val hy = cos(hr)
+                    val len = sqrt(l2)
+                    val dot = (dx / len) * hx + (dy / len) * hy
+                    forward = dot >= 0.0
+                    val angle = Math.toDegrees(acos(abs(dot).coerceIn(0.0, 1.0)))
+                    if (angle > 75.0) continue
+                    align = angle
+                }
+                val lim = when {
+                    forward && w.maxForward != null -> w.maxForward
+                    !forward && w.maxBackward != null -> w.maxBackward
+                    w.max != null -> w.max
+                    else -> w.maxForward ?: w.maxBackward
+                } ?: continue
+                val score = d + align * 0.2
+                if (score < bestScore) {
+                    bestScore = score
+                    bestLimit = lim
                 }
             }
         }
-        lastDist = best
-        return if (best <= 150.0) v else null
-    }
-
-    private fun segDist(la: Double, lo: Double, a: DoubleArray, b: DoubleArray): Double {
-        val k = 111320.0
-        val cs = cos(Math.toRadians(la))
-        val x = lo * k * cs
-        val y = la * k
-        val ax = a[1] * k * cs
-        val ay = a[0] * k
-        val bx = b[1] * k * cs
-        val by = b[0] * k
-        val dx = bx - ax
-        val dy = by - ay
-        val l2 = dx * dx + dy * dy
-        val t = if (l2 == 0.0) 0.0 else (((x - ax) * dx + (y - ay) * dy) / l2).coerceIn(0.0, 1.0)
-        return hypot(x - (ax + t * dx), y - (ay + t * dy))
+        return bestLimit
     }
 }

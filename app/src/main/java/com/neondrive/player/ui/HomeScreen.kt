@@ -153,15 +153,13 @@ fun HomeScreen(
     val navLimit by com.neondrive.player.NavState.limit.collectAsState()
     var carX by remember { mutableStateOf(prefs.getFloat("car_x", 0f)) }
     var carY by remember { mutableStateOf(prefs.getFloat("car_y", 0f)) }
-    var limit by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            limit = com.neondrive.player.SpeedLimitProvider.current(context)
-            delay(20_000)
-        }
-    }
     val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
-    val limitToShow: Int? = limit ?: navLimit ?: osmLimit ?: 60
+    val liveLimit: Int? = osmLimit ?: navLimit
+    var lastLimit by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(liveLimit) {
+        if (liveLimit != null && liveLimit in 5..180) lastLimit = liveLimit
+    }
+    val limitToShow: Int? = liveLimit ?: lastLimit ?: 60
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
