@@ -153,6 +153,7 @@ object RadioModule {
         if (!hasPkg(ctx, SYU_MS_PKG)) return false
         syuBinding = true
         val intent = Intent(SYU_TOOLKIT_ACTION).setPackage(SYU_MS_PKG)
+            .setClassName(SYU_MS_PKG, "app.ToolkitService")
         val ok = runCatching {
             app.bindService(intent, syuConnection, Context.BIND_AUTO_CREATE)
         }.getOrDefault(false)
@@ -263,7 +264,9 @@ object RadioModule {
         val pm = ctx.packageManager
         val prefs = ctx.getSharedPreferences("neon", Context.MODE_PRIVATE)
         val saved = prefs.getString("radio_pkg", null)
-        if (!saved.isNullOrBlank() && saved != ctx.packageName) {
+        if (!saved.isNullOrBlank() && saved != ctx.packageName &&
+            (saved.contains("radio", true) || saved.contains("fm") || saved.contains("тюнер"))
+        ) {
             if (pm.getLaunchIntentForPackage(saved) != null) return saved
         }
         val known = listOf(
@@ -288,6 +291,9 @@ object RadioModule {
             val p = pkg.lowercase()
             if (p.contains("xradio") || p.contains("radio-browser") || p.contains("spotify") ||
                 p.contains("music") || p.contains("youtube") || p.contains("deezer") || p.contains("soundcloud")
+            ) continue
+            if (label.contains("music") || label.contains("spotify") || label.contains("youtube") ||
+                label.contains("телефон") || label.contains("погода")
             ) continue
             var score = 0
             if (p.contains("radio")) score += 40

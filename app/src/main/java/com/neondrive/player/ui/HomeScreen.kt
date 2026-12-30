@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectLongPressGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -515,7 +516,7 @@ private fun ensureOverspeedBeep(ctx: Context): File? {
                 val t = idx.toDouble() / sampleRate
                 val edge = minOf(idx, n - 1 - idx).toDouble() / (sampleRate * 0.012)
                 val env = edge.coerceIn(0.0, 1.0)
-                pcm[i] = (sin(2.0 * Math.PI * freq * t) * 15000.0 * env).toInt().toShort()
+                pcm[i] = (sin(2.0 * Math.PI * freq * t) * 28000.0 * env).toInt().toShort()
             }
         }
         tone(0, 280, 1000.0)
@@ -1341,6 +1342,22 @@ private fun RadioCard(
     val initial = remember { prefs.getInt("radio_idx", 0).coerceIn(0, stations.lastIndex) }
     val pagerState = rememberPagerState(initialPage = initial, pageCount = { stations.size })
     val scope = rememberCoroutineScope()
+    var iconVersion by remember { mutableStateOf(0) }
+    val iconPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val st = stations[pagerState.currentPage]
+            runCatching {
+                val dest = File(ctx.filesDir, "radio_icons/${st.freq}.png")
+                dest.parentFile?.mkdirs()
+                ctx.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            iconVersion++
+        }
+    }
     var radioOn by remember { mutableStateOf(false) }
     var firstSettle by remember { mutableStateOf(true) }
     var lastPage by remember { mutableStateOf(initial) }
@@ -1408,14 +1425,14 @@ private fun RadioCard(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
                     .background(
                         if (current) Brush.linearGradient(
-                            listOf(Color(st.color1).copy(alpha = 0.50f), Color(st.color2).copy(alpha = 0.30f))
+                            listOf(Color(st.color1).copy(alpha = 0.85f), Color(st.color2).copy(alpha = 0.60f))
                         ) else Brush.linearGradient(
-                            listOf(Color(0x12FFFFFF), Color(0x08FFFFFF))
+                            listOf(Color(0x24FFFFFF), Color(0x14FFFFFF))
                         )
                     )
                     .border(
                         1.dp,
-                        if (current) Color(0x7700D8FF) else Color(0x1FFFFFFF),
+                        if (current) Color(0xCC00D8FF) else Color(0x33FFFFFF),
                         RoundedCornerShape(14.dp)
                     )
                     .padding(vertical = 5.dp),
@@ -1424,13 +1441,19 @@ private fun RadioCard(
             ) {
                 Box(
                     Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                        .background(Brush.linearGradient(listOf(Color(st.color1), Color(st.color2)))),
+                        .background(Brush.linearGradient(listOf(Color(st.color1), Color(st.color2))))
+                        .pointerInput(Unit) {
+                            detectLongPressGestures { iconPicker.launch("image/*") }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(st.short, color = Color.White, fontSize = 15.sp,
                         fontWeight = FontWeight.Black, maxLines = 1)
+                    val iconFile = remember(st.logoUrl, iconVersion) {
+                        File(ctx.filesDir, "radio_icons/${st.freq}.png").takeIf { it.exists() }
+                    }
                     AsyncImage(
-                        model = st.logoUrl,
+                        model = iconFile ?: st.logoUrl,
                         contentDescription = st.name,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize().padding(5.dp)
