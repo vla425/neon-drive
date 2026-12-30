@@ -46,6 +46,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val neonPrefs = getSharedPreferences("neon", MODE_PRIVATE)
+        if (!neonPrefs.getBoolean("car_bundled_sonata_v1", false)) {
+            runCatching {
+                val dest = java.io.File(filesDir, "car.png")
+                assets.open("sonata_tagaz_2009.png").use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                neonPrefs.edit().putBoolean("car_bundled_sonata_v1", true).apply()
+            }
+        }
         runCatching {
             startService(Intent(this, com.neondrive.player.player.PlaybackService::class.java))
         }
