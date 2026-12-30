@@ -1416,7 +1416,7 @@ private fun RadioCard(
         ) { page ->
             val st = stations[page]
             val current = page == pagerState.currentPage
-            Column(
+            Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
                     .background(
                         if (current) Brush.linearGradient(
@@ -1430,36 +1430,16 @@ private fun RadioCard(
                         if (current) Color(0xCC00D8FF) else Color(0x33FFFFFF),
                         RoundedCornerShape(14.dp)
                     )
-                    .padding(vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
             ) {
-                Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                        .background(Brush.linearGradient(listOf(Color(st.color1), Color(st.color2))))
-                        .pointerInput(Unit) {
-                            detectTapGestures(onLongPress = { iconPicker.launch("image/*") })
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(st.short, color = Color.White, fontSize = 15.sp,
-                        fontWeight = FontWeight.Black, maxLines = 1)
-                    val iconFile = remember(st.logoUrl, iconVersion) {
-                        File(ctx.filesDir, "radio_icons/${st.freq}.png").takeIf { it.exists() }
-                    }
-                    AsyncImage(
-                        model = iconFile ?: st.logoUrl,
-                        contentDescription = st.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                val iconFile = remember(st.logoUrl, iconVersion) {
+                    File(ctx.filesDir, "radio_icons/${st.freq}.png").takeIf { it.exists() }
                 }
-                Spacer(Modifier.height(3.dp))
-                Text("${st.freq} FM", color = Color.White, fontSize = 18.sp,
-                    lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(st.name, color = DsTextDim, fontSize = 10.sp,
-                    lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center)
+                AsyncImage(
+                    model = iconFile ?: st.logoUrl,
+                    contentDescription = st.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
         Column(
