@@ -1333,11 +1333,34 @@ private fun RadioCard(
     val shape = RoundedCornerShape(22.dp)
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("neon", Context.MODE_PRIVATE) }
-    val stations = com.neondrive.player.player.RadioStations.list
-    val initial = remember { prefs.getInt("radio_idx", 0).coerceIn(0, stations.lastIndex) }
+    val defaultStations = com.neondrive.player.player.RadioStations.list
+    fun loadStations(): List<com.neondrive.player.player.RadioStation> {
+        val raw = prefs.getString("radio_custom", null) ?: return defaultStations
+        val custom = raw.split("\n").mapNotNull { line ->
+            val p = line.split("|")
+            if (p.size < 2) null else {
+                val freq = p[0].trim()
+                val name = p[1].trim().ifEmpty { "$freq FM" }
+                val logo = p.getOrNull(2)?.trim().orEmpty()
+                val short = name.take(2).uppercase()
+                com.neondrive.player.player.RadioStation(freq, name, logo, short, 0xFF00B8D4, 0xFF7B3BFF)
+            }
+        }.filter { it.freq.toDoubleOrNull() != null }
+        return if (custom.isEmpty()) defaultStations else (defaultStations + custom).distinctBy { it.freq }
+    }
+    var stations by remember { mutableStateOf(loadStations()) }
+    fun saveCustomStations(list: List<com.neondrive.player.player.RadioStation>) {
+        val customs = list.filter { c -> defaultStations.none { it.freq == c.freq } }
+        val raw = customs.joinToString("\n") { "${it.freq}|${it.name}|${it.logoUrl}" }
+        prefs.edit().putString("radio_custom", raw).apply()
+    }
+    val initial = remember { prefs.getInt("radio_idx", 0).coerceIn(0, (stations.size - 1).coerceAtLeast(0)) }
     val pagerState = rememberPagerState(initialPage = initial, pageCount = { stations.size })
     val scope = rememberCoroutineScope()
     var iconVersion by remember { mutableStateOf(0) }
+    var showSearchDialog by remember { mutableStateOf(false) }
+    var showManualDialog by remember { mutableStateOf(false) }
+    var manualFreq by remember { mutableStateOf("") }
     val iconPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -1438,17 +1461,28 @@ private fun RadioCard(
                 val iconFile = remember(st.logoUrl, iconVersion) {
                     File(ctx.filesDir, "radio_icons/${st.freq}.png").takeIf { it.exists() }
                 }
+                LaunchedEffect(st.logoUrl, st.freq) {
+                    val dest = File(ctx.filesDir, "radio_icons/${st.freq}.png")
+                    if (!dest.exists() && st.logoUrl.isNotEmpty()) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val conn = java.net.URL(st.logoUrl).openConnection() as java.net.HttpURLConnection
+                                conn.connectTimeout = 10000
+                                conn.readTimeout = 10000
+                                dest.parentFile?.mkdirs()
+                                conn.inputStream.use { input ->
+                                    dest.outputStream().use { output -> input.copyTo(output) }
+                                }
+                            }
+                        }
+                        if (dest.exists()) iconVersion++
+                    }
+                }
                 AsyncImage(
                     model = iconFile ?: st.logoUrl,
                     contentDescription = st.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
-                )
-                Icon(
-                    imageVector = Icons.Default.Radio,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp).align(Alignment.Center)
                 )
                 Column(
                     modifier = Modifier
@@ -1490,10 +1524,81 @@ private fun RadioCard(
                 scope.launch { pagerState.animateScrollToPage(target) }
             }, size = 47.dp, iconSize = 30.dp)
             RadioCtrlButton(Icons.Default.Search, "Поиск станции", onClick = {
-                val ok = com.neondrive.player.RadioModule.search(ctx)
-                if (ok) radioOn = true else android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
+                showSearchDialog = true
             }, size = 47.dp, iconSize = 26.dp)
         }
+    }
+
+    if (showSearchDialog) {
+        AlertDialog(
+            onDismissRequest = { showSearchDialog = false },
+            title = { Text("Поиск радиостанции") },
+            text = { Text("Выберите режим: автопоиск (искать волну на модуле) или ручной ввод частоты.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSearchDialog = false
+                    val ok = com.neondrive.player.RadioModule.search(ctx)
+                    if (ok) radioOn = true else android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Автопоиск") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showSearchDialog = false
+                    manualFreq = stations.getOrNull(pagerState.currentPage)?.freq ?: ""
+                    showManualDialog = true
+                }) { Text("Ручной ввод") }
+            }
+        )
+    }
+
+    if (showManualDialog) {
+        val input = remember { android.widget.EditText(ctx).apply {
+            setText(manualFreq)
+            hint = "Например 108.5"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        } }
+        AlertDialog(
+            onDismissRequest = { showManualDialog = false },
+            title = { Text("Ручной поиск волны") },
+            text = {
+                Column {
+                    Text("Введите частоту FM (например 108.5) и нажмите «Найти».")
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.ui.viewinterop.AndroidView(factory = { input }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val v = input.text?.toString()?.trim()?.replace(',', '.') ?: ""
+                    val freq = v.toDoubleOrNull()
+                    if (freq == null || freq < 76.0 || freq > 120.0) {
+                        android.widget.Toast.makeText(ctx, "Введите частоту, например 108.5", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        val freqStr = String.format(java.util.Locale.US, "%.1f", freq)
+                        val ok = com.neondrive.player.RadioModule.tune(ctx, freq)
+                        if (ok) {
+                            radioOn = true
+                            val existing = stations.indexOfFirst { it.freq == freqStr }
+                            val newList = if (existing >= 0) stations else {
+                                val added = stations + com.neondrive.player.player.RadioStation(freqStr, "FM $freqStr", "", "FM", 0xFF00B8D4, 0xFF7B3BFF)
+                                stations = added
+                                saveCustomStations(added)
+                                added
+                            }
+                            val idx = (if (existing >= 0) existing else newList.lastIndex).coerceIn(0, newList.lastIndex)
+                            scope.launch { pagerState.animateScrollToPage(idx) }
+                            showManualDialog = false
+                        } else {
+                            android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text("Найти и сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showManualDialog = false }) { Text("Отмена") }
+            }
+        )
     }
 }
 
