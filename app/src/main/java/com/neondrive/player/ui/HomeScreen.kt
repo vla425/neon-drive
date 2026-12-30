@@ -1429,7 +1429,10 @@ private fun RadioCard(
                         1.dp,
                         if (current) Color(0xCC00D8FF) else Color(0x33FFFFFF),
                         RoundedCornerShape(14.dp)
-                    ),
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures(onLongPress = { iconPicker.launch("image/*") })
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 val iconFile = remember(st.logoUrl, iconVersion) {
@@ -1447,6 +1450,35 @@ private fun RadioCard(
                     tint = Color.White,
                     modifier = Modifier.size(28.dp).align(Alignment.Center)
                 )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp, start = 14.dp, end = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "${st.freq} FM",
+                        color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        style = androidx.compose.ui.text.TextStyle(
+                            drawStyle = Stroke(width = 4f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                        )
+                    )
+                    Text(
+                        "${st.freq} FM",
+                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        st.name,
+                        color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        style = androidx.compose.ui.text.TextStyle(
+                            drawStyle = Stroke(width = 3f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                        )
+                    )
+                    Text(
+                        st.name,
+                        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
         Column(
