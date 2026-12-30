@@ -443,7 +443,23 @@ private fun MusicCard(
             .background(Brush.linearGradient(listOf(DsCyan, Color(0xFF5B3BFF), DsMagenta, DsCyan)))
             .padding(2.dp)
     ) {
-        Box(Modifier.fillMaxSize().clip(innerShape).background(Color(0xF00B0A1C)).clickable { onOpenPlayer() }) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().clip(innerShape).background(Color(0xF00B0A1C))
+                .clickable { onOpenPlayer() }
+        ) {
+            val padH = 16.dp * (maxWidth / 300.dp).coerceIn(0.55f, 1.2f)
+            val padV = 14.dp * (maxHeight / 400.dp).coerceIn(0.65f, 1.2f)
+            val availW = (maxWidth - padH * 2).coerceAtLeast(80.dp)
+            // Все три кнопки всегда помещаются в карточку: масштаб берём по ширине и высоте.
+            val widthScale = (availW / 266.dp).coerceIn(0.38f, 1.25f)
+            val heightScale = (maxHeight / 340.dp).coerceIn(0.5f, 1.25f)
+            val s = minOf(widthScale, heightScale)
+            val sideBtn = 68.dp * s
+            val playBtn = 82.dp * s
+            val sideIcon = 44.dp * s
+            val playIcon = 54.dp * s
+            val gap = 18.dp * s
+            val textScale = (availW / 250.dp).coerceIn(0.7f, 1.15f)
             if (state.albumArt != null) {
                 AsyncImage(
                     model = state.albumArt, contentDescription = "Обложка альбома",
@@ -454,23 +470,29 @@ private fun MusicCard(
                 ))
             }
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxSize().padding(horizontal = padH, vertical = padV),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Bluetooth, null, tint = Color(0xFFB0B0CC), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Default.Bluetooth, null, tint = Color(0xFFB0B0CC),
+                        modifier = Modifier.size(15.dp * textScale))
                     Spacer(Modifier.width(6.dp))
-                    Text("Bluetooth 5.1", color = Color(0xFFB0B0CC), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("Bluetooth 5.1", color = Color(0xFFB0B0CC),
+                        fontSize = 11.sp * textScale, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.weight(1f))
-                    Icon(Icons.Default.MusicNote, null, tint = Color(0xFFD6D4EC), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.MusicNote, null, tint = Color(0xFFD6D4EC),
+                        modifier = Modifier.size(18.dp * textScale))
                 }
-                Spacer(Modifier.weight(1f))
-                Text(state.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Spacer(Modifier.weight(0.75f))
+                Text(state.title, color = Color.White, fontSize = 20.sp * textScale,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(2.dp))
-                Text(state.artist, color = Color(0xFFA09EB8), fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(12.dp))
+                Text(state.artist, color = Color(0xFFA09EB8), fontSize = 13.sp * textScale,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp * heightScale))
                 val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2B2A44))) {
                     Box(Modifier.fillMaxWidth(progress).fillMaxHeight()
@@ -479,17 +501,22 @@ private fun MusicCard(
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(68.dp)) {
-                        Icon(Icons.Default.SkipPrevious, "Предыдущий", tint = Color.White, modifier = Modifier.size(44.dp))
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(sideBtn),
+                        contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Default.SkipPrevious, "Предыдущий", tint = Color.White,
+                            modifier = Modifier.size(sideIcon))
                     }
-                    Spacer(Modifier.width(20.dp))
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(82.dp)) {
+                    Spacer(Modifier.width(gap))
+                    IconButton(onClick = onPlayPause, modifier = Modifier.size(playBtn),
+                        contentPadding = PaddingValues(0.dp)) {
                         Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            "Играть", tint = Color.White, modifier = Modifier.size(54.dp))
+                            "Играть", tint = Color.White, modifier = Modifier.size(playIcon))
                     }
-                    Spacer(Modifier.width(20.dp))
-                    IconButton(onClick = onNext, modifier = Modifier.size(68.dp)) {
-                        Icon(Icons.Default.SkipNext, "Следующий", tint = Color.White, modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.width(gap))
+                    IconButton(onClick = onNext, modifier = Modifier.size(sideBtn),
+                        contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Default.SkipNext, "Следующий", tint = Color.White,
+                            modifier = Modifier.size(sideIcon))
                     }
                 }
                 Spacer(Modifier.weight(1f))
