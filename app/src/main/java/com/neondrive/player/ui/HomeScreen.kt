@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -65,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -73,6 +76,7 @@ import coil.compose.AsyncImage
 import com.neondrive.player.player.PlayerHolder
 import com.neondrive.player.player.PlayerUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -251,9 +255,7 @@ fun HomeScreen(
                                 onAdd = { pickFor = "add" },
                                 onRemove = { removeTarget = it },
                                 modifier = Modifier.weight(0.58f).fillMaxHeight())
-                            RadioCard(radioPkg, spectrum,
-                                onPickRadio = { pickFor = "radio" },
-                                modifier = Modifier.weight(0.42f).fillMaxHeight())
+                            RadioCard(modifier = Modifier.weight(0.42f).fillMaxHeight())
                         }
                     }
                 }
@@ -272,9 +274,7 @@ fun HomeScreen(
                         onAdd = { pickFor = "add" },
                         onRemove = { removeTarget = it },
                         modifier = Modifier.fillMaxWidth().height(112.dp))
-                    RadioCard(radioPkg, spectrum,
-                        onPickRadio = { pickFor = "radio" },
-                        modifier = Modifier.fillMaxWidth().height(140.dp))
+                    RadioCard(modifier = Modifier.fillMaxWidth().height(150.dp))
                     SideRow(onSettings, { showAllApps = true }, onNavigate, onOpenPlayer)
                 }
             }
@@ -525,6 +525,23 @@ private fun CarPanel(
     val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
+    val overSpeed = limit != null && (speedKmh ?: 0) > limit
+    LaunchedEffect(overSpeed) {
+        if (!overSpeed) return@LaunchedEffect
+        val tone = runCatching {
+            android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 75)
+        }.getOrNull() ?: return@LaunchedEffect
+        try {
+            while (true) {
+                runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 260) }
+                delay(330)
+                runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 260) }
+                delay(3200)
+            }
+        } finally {
+            runCatching { tone.release() }
+        }
+    }
     val carBitmap = remember(carFile, carRevision) {
         carFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
     }
@@ -550,39 +567,39 @@ private fun CarPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF05060C))
+                Modifier.size(106.dp).clip(CircleShape).background(Color(0xFF05060C))
                     .border(2.dp, Color(0x33FFFFFF), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text((speedKmh ?: 0).toString(), color = Color.White,
-                        fontSize = 36.sp, fontWeight = FontWeight.Black, lineHeight = 36.sp)
-                    Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 11.sp)
+                        fontSize = 43.sp, fontWeight = FontWeight.Black, lineHeight = 42.sp)
+                    Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 13.sp)
                 }
             }
             if (limit != null) {
-                val over = (speedKmh ?: 0) > limit
+                val over = overSpeed
                 Box(
-                    Modifier.size(64.dp).offset(x = (-14).dp).clip(CircleShape)
+                    Modifier.size(92.dp).offset(x = (-18).dp).clip(CircleShape)
                         .background(if (over) Color(0xFFE53935) else Color.White)
-                        .border(4.dp, Color(0xFFE53935), CircleShape)
+                        .border(5.dp, Color(0xFFE53935), CircleShape)
                         .clickable { showCamDialog = true },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
                         Text(limit.toString(), color = if (over) Color.White else Color(0xFF101018),
-                            fontSize = if (camDistance != null) 19.sp else 23.sp,
-                            lineHeight = if (camDistance != null) 19.sp else 23.sp,
+                            fontSize = if (camDistance != null) 29.sp else 35.sp,
+                            lineHeight = if (camDistance != null) 29.sp else 35.sp,
                             fontWeight = FontWeight.Bold)
                         if (camDistance != null) {
                             Text("камера",
                                 color = if (over) Color.White else Color(0xFFB00020),
-                                fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold,
                                 maxLines = 1, textAlign = TextAlign.Center)
                             Text("$camDistance м",
                                 color = if (over) Color.White else Color(0xFF101018),
-                                fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
                                 maxLines = 1, textAlign = TextAlign.Center)
                         }
                     }
@@ -623,8 +640,8 @@ private fun CarPanel(
                 )
             }
         }
-        SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 12.dp, top = 112.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
-        SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 76.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
+        SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 8.dp, top = 134.dp, bottom = 32.dp).width(42.dp).fillMaxHeight())
+        SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 76.dp, bottom = 32.dp).width(42.dp).fillMaxHeight())
         val navActive by com.neondrive.player.NavState.activeFlow.collectAsState()
         if (!navAccess && !navActive) {
             val ctx = LocalContext.current
@@ -828,7 +845,13 @@ private fun CarScene(
             androidx.compose.runtime.withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                    if (currentSpeed > 0) phase += dt * (0.35f + currentSpeed / 30f)
+                    // Дорога едет только когда машина реально движется (>= 2 км/ч)
+                    // и тем быстрее, чем выше скорость; на месте — полностью стоит.
+                    val v = if (currentSpeed >= 2) currentSpeed else 0
+                    if (v > 0) {
+                        phase += dt * (v / 12f).coerceIn(0.35f, 7f)
+                        if (phase > 10000f) phase -= 1000f
+                    }
                 }
                 last = now
             }
@@ -1075,95 +1098,147 @@ private fun AppTile(
     onLongClick: () -> Unit
 ) {
     Column(
-        Modifier.width(78.dp).pointerInput(Unit) {
+        Modifier.width(88.dp).pointerInput(Unit) {
             detectTapGestures(onTap = { onClick() }, onLongPress = { onLongClick() })
         },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         if (bitmap != null) {
-            Image(bitmap, contentDescription = label, modifier = Modifier.size(42.dp))
+            Image(bitmap, contentDescription = label, modifier = Modifier.size(54.dp))
         } else {
-            val tileMod = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(placeholder).let {
-                if (outlined) it.border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(13.dp)) else it
+            val tileMod = Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)).background(placeholder).let {
+                if (outlined) it.border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(15.dp)) else it
             }
             Box(tileMod, contentAlignment = Alignment.Center) {
                 Icon(vector, contentDescription = label,
                     tint = if (outlined) Color(0xFFD6D4EC) else Color.White,
-                    modifier = Modifier.size(if (outlined) 21.dp else 24.dp))
+                    modifier = Modifier.size(if (outlined) 27.dp else 31.dp))
             }
         }
         Spacer(Modifier.height(3.dp))
-        Text(label, color = Color(0xFFB8B6D0), fontSize = 10.sp, lineHeight = 12.sp,
+        Text(label, color = Color(0xFFB8B6D0), fontSize = 11.sp, lineHeight = 13.sp,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
-private val STATIONS = listOf(
-    "87.50" to "Европа Плюс",
-    "88.30" to "Ретро FM",
-    "100.90" to "DFM",
-    "103.70" to "Русское Радио",
-    "105.70" to "Авторадио",
-    "107.40" to "Наше Радио"
-)
-
 @Composable
 private fun RadioCard(
-    radioPkg: String?,
-    spectrum: FloatArray,
-    onPickRadio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(22.dp)
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("neon", Context.MODE_PRIVATE) }
-    var index by remember { mutableStateOf(prefs.getInt("radio_idx", 0).coerceIn(0, STATIONS.lastIndex)) }
-    val station = STATIONS[index]
-    Row(
-        modifier.clip(shape).background(DsPanel2).border(1.dp, Color(0x1AFFFFFF), shape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Text("Radio", color = DsTextDim, fontSize = 11.sp)
-            Spacer(Modifier.height(2.dp))
-            Text("${station.first} FM", color = Color.White, fontSize = 24.sp,
-                fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(station.second, color = DsTextDim, fontSize = 11.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)
-                        .clickable { if (radioPkg != null) launchPackage(ctx, radioPkg) else onPickRadio() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.PlayArrow, "Радио", tint = Color(0xFF0A0A18), modifier = Modifier.size(22.dp))
-                }
-                IconButton(
-                    onClick = {
-                        index = (index + 1) % STATIONS.size
-                        prefs.edit().putInt("radio_idx", index).apply()
-                    },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(Icons.Default.SkipNext, "Следующая волна", tint = Color.White, modifier = Modifier.size(26.dp))
-                }
-                IconButton(onClick = onPickRadio, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Radio, "Выбрать радио", tint = Color(0xFFD6D4EC), modifier = Modifier.size(24.dp))
+    val stations = com.neondrive.player.player.RadioStations.list
+    val initial = remember { prefs.getInt("radio_idx", 0).coerceIn(0, stations.lastIndex) }
+    val pagerState = rememberPagerState(initialPage = initial, pageCount = { stations.size })
+    val scope = rememberCoroutineScope()
+    var radioOn by remember { mutableStateOf(false) }
+    var firstSettle by remember { mutableStateOf(true) }
+    val failText = "Радио модуль магнитолы не найден"
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (page in stations.indices) {
+                prefs.edit().putInt("radio_idx", page).apply()
+                if (firstSettle) {
+                    firstSettle = false
+                } else {
+                    val ok = com.neondrive.player.RadioModule.tune(ctx, stations[page].freq.toDouble())
+                    radioOn = ok
+                    if (!ok) android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Box(
-            Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF2A6BFF), Color(0xFF6B4BFF), Color(0xFF3A2BB8))))
-                .padding(14.dp),
-            contentAlignment = Alignment.Center
+    }
+    Row(
+        modifier.clip(shape).background(DsPanel2).border(1.dp, Color(0x1AFFFFFF), shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            EqualizerBars(levels = spectrum, modifier = Modifier.fillMaxSize())
+            RadioCtrlButton(Icons.Default.SkipPrevious, "Предыдущая станция", onClick = {
+                val target = (pagerState.currentPage - 1 + stations.size) % stations.size
+                scope.launch { pagerState.animateScrollToPage(target) }
+            }, size = 47.dp, iconSize = 30.dp)
+            RadioCtrlButton(
+                if (radioOn) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (radioOn) "Выключить радио" else "Включить радио",
+                onClick = {
+                    val ok = if (radioOn) {
+                        radioOn = false
+                        com.neondrive.player.RadioModule.pause(ctx)
+                    } else {
+                        com.neondrive.player.RadioModule.play(ctx).also { radioOn = it }
+                    }
+                    if (!ok) android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
+                },
+                size = 47.dp, iconSize = 28.dp, active = radioOn
+            )
+        }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            pageSpacing = 8.dp
+        ) { page ->
+            val st = stations[page]
+            val current = page == pagerState.currentPage
+            Column(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (current) Brush.linearGradient(
+                            listOf(Color(st.color1).copy(alpha = 0.50f), Color(st.color2).copy(alpha = 0.30f))
+                        ) else Brush.linearGradient(
+                            listOf(Color(0x12FFFFFF), Color(0x08FFFFFF))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        if (current) Color(0x7700D8FF) else Color(0x1FFFFFFF),
+                        RoundedCornerShape(14.dp)
+                    )
+                    .padding(vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                        .background(Brush.linearGradient(listOf(Color(st.color1), Color(st.color2)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(st.short, color = Color.White, fontSize = 15.sp,
+                        fontWeight = FontWeight.Black, maxLines = 1)
+                    AsyncImage(
+                        model = st.logoUrl,
+                        contentDescription = st.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(5.dp)
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Text("${st.freq} FM", color = Color.White, fontSize = 18.sp,
+                    lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(st.name, color = DsTextDim, fontSize = 10.sp,
+                    lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center)
+            }
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            RadioCtrlButton(Icons.Default.SkipNext, "Следующая станция", onClick = {
+                val target = (pagerState.currentPage + 1) % stations.size
+                scope.launch { pagerState.animateScrollToPage(target) }
+            }, size = 47.dp, iconSize = 30.dp)
+            RadioCtrlButton(Icons.Default.Search, "Поиск станции", onClick = {
+                val ok = com.neondrive.player.RadioModule.search(ctx)
+                if (ok) radioOn = true else android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
+            }, size = 47.dp, iconSize = 26.dp)
         }
     }
 }
