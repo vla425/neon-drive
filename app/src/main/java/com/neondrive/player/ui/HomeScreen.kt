@@ -172,6 +172,7 @@ fun HomeScreen(
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
+    var carRevision by remember { mutableStateOf(0) }
     val carPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -182,6 +183,7 @@ fun HomeScreen(
                     dest.outputStream().use { output -> input.copyTo(output) }
                 }
                 carFile = dest
+                carRevision++
             }
         }
     }
@@ -229,7 +231,7 @@ fun HomeScreen(
                         Row(Modifier.weight(0.65f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.31f).fillMaxHeight())
-                            CarPanel(speedKmh, now, eqActive, carFile, carX, carY, carScale, limitToShow,
+                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow,
                                 { dx, dy -> carX += dx; carY += dy },
                                 { s -> carScale = s },
                                 { carPicker.launch("image/*") },
@@ -252,7 +254,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, eqActive, carFile, carX, carY, carScale, limitToShow,
+                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow,
                         { dx, dy -> carX += dx; carY += dy },
                         { s -> carScale = s },
                         { carPicker.launch("image/*") },
@@ -494,6 +496,7 @@ private fun CarPanel(
     now: Date,
     eqActive: Boolean,
     carFile: File?,
+    carRevision: Int,
     carX: Float,
     carY: Float,
     carScale: Float,
@@ -506,7 +509,7 @@ private fun CarPanel(
     val shape = RoundedCornerShape(26.dp)
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
-    val carBitmap = remember(carFile) {
+    val carBitmap = remember(carFile, carRevision) {
         carFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
     }
     val currentCarScale by rememberUpdatedState(carScale)
