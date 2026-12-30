@@ -71,6 +71,15 @@ object RadioModule {
     private var syuPending: (() -> Unit)? = null
     private var syuConnectedOnce = false
 
+    private enum class Kind { FYT, TW, GENERIC, NONE }
+
+    private fun detectKind(ctx: Context): Kind {
+        if (hasPkg(ctx, SYU_MS_PKG)) return Kind.FYT
+        if (hasPkg(ctx, TW_SVC_PKG) || hasPkg(ctx, TW_RADIO_PKG)) return Kind.TW
+        if (genericRadioPkg(ctx) != null) return Kind.GENERIC
+        return Kind.NONE
+    }
+
     private fun hasPkg(ctx: Context, pkg: String): Boolean =
         runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
 
@@ -81,10 +90,10 @@ object RadioModule {
         hasPkg(ctx, TW_RADIO_PKG) || hasPkg(ctx, TW_SVC_PKG)
 
     fun hasModule(ctx: Context): Boolean =
-        isSyu(ctx) || isTw(ctx) || genericRadioPkg(ctx) != null
+        detectKind(ctx) != Kind.NONE
 
     /** True when a frequency can be tuned directly in the MCU (not just media keys). */
-    fun tunesDirectly(ctx: Context): Boolean = isSyu(ctx) || isTw(ctx)
+    fun tunesDirectly(ctx: Context): Boolean = detectKind(ctx) == Kind.FYT || detectKind(ctx) == Kind.TW
 
     /* ================= FYT / SYU binder ================= */
 
@@ -242,7 +251,7 @@ object RadioModule {
     }
 
     private fun twSend(ctx: Context, tx: Int, value: Int? = null): Boolean {
-        if (!isTw(ctx)) return false
+        if (detectKind(ctx) != Kind.TW) return false
         val b = twBinder
         if (b != null && b.isBinderAlive) return twTransact(b, tx, value)
         twPending = tx to value
@@ -311,9 +320,9 @@ object RadioModule {
 
     fun openRadio(ctx: Context): Boolean {
         val pkg = when {
-            isSyu(ctx) && hasPkg(ctx, SYU_RADIO_PKG) -> SYU_RADIO_PKG
-            isSyu(ctx) && hasPkg(ctx, SYU_CARRADIO_PKG) -> SYU_CARRADIO_PKG
-            isTw(ctx) -> TW_RADIO_PKG
+            detectKind(ctx) == Kind.FYT && hasPkg(ctx, SYU_RADIO_PKG) -> SYU_RADIO_PKG
+            detectKind(ctx) == Kind.FYT && hasPkg(ctx, SYU_CARRADIO_PKG) -> SYU_CARRADIO_PKG
+            detectKind(ctx) == Kind.TW -> TW_RADIO_PKG
             else -> genericRadioPkg(ctx)
         } ?: return false
         val pm = ctx.packageManager
@@ -339,7 +348,7 @@ object RadioModule {
 
     fun tune(ctx: Context, freqMhz: Double): Boolean {
         val units = (freqMhz * 100.0 + 0.5).toInt() // 87.50 -> 8750 (10 kHz units)
-        if (isSyu(ctx)) {
+        if (detectKind(ctx) == Kind.FYT) {
             val ok = syuRun(ctx) {
                 syuCmd(syuRadio, RADIO_CMD_BAND, intArrayOf(BAND_FM))
                 syuEnsureSource()
@@ -348,7 +357,7 @@ object RadioModule {
             if (ok) return true
             return syuDeepLinkTune(ctx, units) || openRadio(ctx)
         }
-        if (isTw(ctx)) {
+        if (detectKind(ctx) == Kind.TW) {
             val ok = twSend(ctx, TX_RADIO_TUNE, units)
             if (ok) {
                 twSend(ctx, TX_MEDIA_PLAY)
@@ -361,13 +370,13 @@ object RadioModule {
     }
 
     fun play(ctx: Context, freqMhz: Double? = null): Boolean {
-        if (isSyu(ctx)) {
+        if (detectKind(ctx) == Kind.FYT) {
             if (freqMhz != null) return tune(ctx, freqMhz)
             val ok = syuRun(ctx) { syuEnsureSource() }
             if (ok) return true
             return openRadio(ctx)
         }
-        if (isTw(ctx)) {
+        if (detectKind(ctx) == Kind.TW) {
             if (twSend(ctx, TX_MEDIA_PLAY)) return true
             if (freqMhz != null && twSend(ctx, TX_RADIO_TUNE, (freqMhz * 100.0 + 0.5).toInt())) return true
             return openRadio(ctx)
@@ -378,11 +387,11 @@ object RadioModule {
     }
 
     fun pause(ctx: Context): Boolean {
-        if (isSyu(ctx)) {
+        if (detectKind(ctx) == Kind.FYT) {
             val ok = syuRun(ctx) { syuCmd(syuSound, SOUND_CMD_VOL, intArrayOf(VOL_MUTE)) }
             if (ok) return true
         }
-        if (isTw(ctx)) {
+        if (detectKind(ctx) == Kind.TW) {
             if (twSend(ctx, TX_MEDIA_PAUSE)) return true
         }
         dispatchMediaKey(ctx, KeyEvent.KEYCODE_MEDIA_PAUSE)
@@ -390,14 +399,14 @@ object RadioModule {
     }
 
     fun search(ctx: Context): Boolean {
-        if (isSyu(ctx)) {
+        if (detectKind(ctx) == Kind.FYT) {
             val ok = syuRun(ctx) {
                 syuEnsureSource()
                 syuCmd(syuRadio, RADIO_CMD_SEEK_UP)
             }
             if (ok) return true
         }
-        if (isTw(ctx)) {
+        if (detectKind(ctx) == Kind.TW) {
             if (twSend(ctx, TX_RADIO_SEEK_UP)) return true
         }
         dispatchMediaKey(ctx, KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -405,22 +414,22 @@ object RadioModule {
     }
 
     fun next(ctx: Context): Boolean {
-        if (isSyu(ctx)) {
+        if (detectKind(ctx) == Kind.FYT) {
             val ok = syuRun(ctx) { syuCmd(syuRadio, RADIO_CMD_NEXT_CHANNEL) }
             if (ok) return true
         }
-        if (isTw(ctx)) {
+        if (detectKind(ctx) == Kind.TW) {
             if (twSend(ctx, TX_RADIO_NEXT)) return true
         }
         return dispatchMediaKey(ctx, KeyEvent.KEYCODE_MEDIA_NEXT)
     }
 
     fun previous(ctx: Context): Boolean {
-        if (isSyu(ctx)) {
+        if (detectKind(ctx) == Kind.FYT) {
             val ok = syuRun(ctx) { syuCmd(syuRadio, RADIO_CMD_PREV_CHANNEL) }
             if (ok) return true
         }
-        if (isTw(ctx)) {
+        if (detectKind(ctx) == Kind.TW) {
             if (twSend(ctx, TX_RADIO_PREVIOUS)) return true
         }
         return dispatchMediaKey(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
