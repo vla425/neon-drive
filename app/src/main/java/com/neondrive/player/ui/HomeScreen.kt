@@ -573,49 +573,45 @@ private fun CarPanel(
     LaunchedEffect(overSpeed, camCtx) {
         if (!overSpeed) return@LaunchedEffect
         val beepFile = ensureOverspeedBeep(camCtx)
-        while (true) {
-            val player = beepFile?.let { file ->
-                runCatching {
-                    val mp = android.media.MediaPlayer()
-                    mp.setAudioAttributes(
-                        android.media.AudioAttributes.Builder()
-                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    mp.setDataSource(file.absolutePath)
-                    mp.setVolume(1f, 1f)
-                    mp.isLooping = false
-                    mp.prepare()
-                    mp.start()
-                    mp
-                }.getOrNull()
+        val player = beepFile?.let { file ->
+            runCatching {
+                val mp = android.media.MediaPlayer()
+                mp.setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                mp.setDataSource(file.absolutePath)
+                mp.setVolume(1f, 1f)
+                mp.isLooping = false
+                mp.prepare()
+                mp.start()
+                mp
+            }.getOrNull()
+        }
+        if (player != null) {
+            try {
+                delay(1000)
+            } finally {
+                runCatching { if (player.isPlaying) player.stop() }
+                runCatching { player.release() }
             }
-            if (player != null) {
+        } else {
+            val tone = runCatching {
+                android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 100)
+            }.getOrNull()
+            if (tone != null) {
                 try {
-                    delay(3200)
+                    runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
+                    delay(400)
+                    runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
+                    delay(600)
                 } finally {
-                    runCatching { if (player.isPlaying) player.stop() }
-                    runCatching { player.release() }
+                    runCatching { tone.release() }
                 }
             } else {
-                val tone = runCatching {
-                    android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 100)
-                }.getOrNull()
-                if (tone != null) {
-                    try {
-                        while (true) {
-                            runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
-                            delay(380)
-                            runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
-                            delay(3000)
-                        }
-                    } finally {
-                        runCatching { tone.release() }
-                    }
-                } else {
-                    delay(1500)
-                }
+                delay(1000)
             }
         }
     }

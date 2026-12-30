@@ -265,7 +265,9 @@ object RadioModule {
         val prefs = ctx.getSharedPreferences("neon", Context.MODE_PRIVATE)
         val saved = prefs.getString("radio_pkg", null)
         if (!saved.isNullOrBlank() && saved != ctx.packageName &&
-            (saved.contains("radio", true) || saved.contains("fm") || saved.contains("тюнер"))
+            (saved.contains("radio", true) || saved.contains("fm") || saved.contains("тюнер")) &&
+            !saved.contains("xradio", true) && !saved.contains("spotify", true) &&
+            !saved.contains("youtube", true) && !saved.contains("music", true)
         ) {
             if (pm.getLaunchIntentForPackage(saved) != null) return saved
         }
