@@ -16,8 +16,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
-import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -26,9 +26,9 @@ import kotlin.math.sqrt
 
 object SpeedLimitOsm {
     private const val TILE_DEG = 0.005
-    private const val FETCH_RADIUS_M = 420
+    private const val FETCH_RADIUS_M = 550
     private const val CACHE_TTL_MS = 30L * 24 * 3600 * 1000
-    private const val MATCH_RADIUS_M = 120.0
+    private const val MATCH_RADIUS_M = 110.0
 
     val limit = MutableStateFlow<Int?>(null)
     val status = MutableStateFlow("osm: start")
@@ -37,7 +37,14 @@ object SpeedLimitOsm {
         val pts: List<DoubleArray>,
         val max: Int?,
         val maxForward: Int?,
-        val maxBackward: Int?
+        val maxBackward: Int?,
+        val explicit: Boolean
+    )
+
+    private data class TileData(
+        val ways: List<Way>,
+        val places: List<DoubleArray>,
+        val residential: List<DoubleArray>
     )
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -56,6 +63,9 @@ object SpeedLimitOsm {
     @Volatile private var lastLat = Double.NaN
     @Volatile private var lastLon = Double.NaN
     @Volatile private var lastCallAt = 0L
+    @Volatile private var prevFixLat = Double.NaN
+    @Volatile private var prevFixLon = Double.NaN
+    @Volatile private var prevFixAt = 0L
 
     fun begin(ctx: Context) {
         val app = ctx.applicationContext
@@ -81,7 +91,7 @@ object SpeedLimitOsm {
             }
             for (pvd in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
                 if (runCatching { lm.isProviderEnabled(pvd) }.getOrDefault(false)) {
-                    runCatching { lm.requestLocationUpdates(pvd, 1000L, 0f, lis, Looper.getMainLooper()) }
+                    runCatching { lm.requestLocationUpdates(pvd, 500L, 0f, lis, Looper.getMainLooper()) }
                 }
             }
             val last = runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
@@ -100,14 +110,33 @@ object SpeedLimitOsm {
     }
 
     fun onLocation(ctx: Context, lat: Double, lon: Double, bearing: Float? = null) {
-        if (bearing != null && !bearing.isNaN()) lastBearing = bearing
         val now = System.currentTimeMillis()
         synchronized(this) {
-            if (lat == lastLat && lon == lastLon && now - lastCallAt < 400L) return
+            if (lat == lastLat && lon == lastLon && now - lastCallAt < 200L) return
             lastLat = lat
             lastLon = lon
             lastCallAt = now
         }
+        // Многие GPS-чипы не отдают курс: вычисляем его по двум последовательным точкам.
+        val derived = if (bearing != null && !bearing.isNaN()) {
+            bearing
+        } else {
+            val dt = (now - prevFixAt) / 1000.0
+            val prevLat = prevFixLat
+            val prevLon = prevFixLon
+            prevFixLat = lat
+            prevFixLon = lon
+            prevFixAt = now
+            if (dt in 0.25..10.0 && prevLat.isFinite() && prevLon.isFinite()) {
+                val dy = (lat - prevLat) * 111320.0
+                val dx = (lon - prevLon) * 111320.0 * cos(Math.toRadians(lat))
+                if (hypot(dx, dy) > 3.0) {
+                    val deg = Math.toDegrees(atan2(dx, dy)).toFloat()
+                    if (deg < 0f) deg + 360f else deg
+                } else null
+            } else null
+        }
+        if (derived != null) lastBearing = derived
         latestLat = lat
         latestLon = lon
         val tile = tileKey(lat, lon)
@@ -126,6 +155,7 @@ object SpeedLimitOsm {
                     limit.value = m
                     status.value = "tile " + loadedTile + " ways=" + ways.size + " lim=" + m
                 } else {
+                    limit.value = null
                     status.value = "tile " + loadedTile + " ways=" + ways.size + " nomatch"
                 }
             }.onFailure { status.value = "err " + it.message }
@@ -157,9 +187,10 @@ object SpeedLimitOsm {
         if (System.currentTimeMillis() - f.lastModified() > CACHE_TTL_MS) return false
         val text = runCatching { f.readText() }.getOrNull() ?: return false
         if (!text.contains("\"elements\"")) return false
-        val parsed = parse(text)
-        if (parsed.isEmpty()) return false
-        ways = parsed
+        val c = tileCenter(key)
+        val parsed = parse(text, c.first, c.second)
+        if (parsed.ways.isEmpty()) return false
+        ways = parsed.ways
         loadedTile = key
         return true
     }
@@ -177,11 +208,11 @@ object SpeedLimitOsm {
                 val text = downloadTile(c.first, c.second)
                 if (text != null) {
                     runCatching { tileFile(ctx, key).writeText(text) }
-                    val parsed = parse(text)
-                    if (parsed.isNotEmpty()) {
+                    val parsed = parse(text, c.first, c.second)
+                    if (parsed.ways.isNotEmpty()) {
                         synchronized(this@SpeedLimitOsm) {
                             if (desiredTile == key) {
-                                ways = parsed
+                                ways = parsed.ways
                                 loadedTile = key
                             }
                         }
@@ -207,7 +238,11 @@ object SpeedLimitOsm {
 
     private fun downloadTile(lat: Double, lon: Double): String? {
         val roads = "^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"
-        val q = "[out:json][timeout:20];way(around:" + FETCH_RADIUS_M + "," + lat + "," + lon + ")[\"highway\"~\"" + roads + "\"];out tags geom;"
+        val q = "[out:json][timeout:20];(" +
+            "way(around:" + FETCH_RADIUS_M + "," + lat + "," + lon + ")[\"highway\"~\"" + roads + "\"];" +
+            "way(around:" + FETCH_RADIUS_M + "," + lat + "," + lon + ")[\"landuse\"=\"residential\"];" +
+            "node(around:1800," + lat + "," + lon + ")[\"place\"~\"^(city|town|village|suburb|hamlet)$\"];" +
+            ");out tags geom;"
         val mirrors = listOf(
             "https://overpass.kumi.systems/api/interpreter",
             "https://overpass.private.coffee/api/interpreter",
@@ -240,13 +275,58 @@ object SpeedLimitOsm {
         return null
     }
 
-    private fun parse(json: String): List<Way> {
-        val arr = runCatching { JSONObject(json).optJSONArray("elements") }.getOrNull() ?: return emptyList()
-        val out = ArrayList<Way>()
+    private fun parse(json: String, refLat: Double, refLon: Double): TileData {
+        val arr = runCatching { JSONObject(json).optJSONArray("elements") }.getOrNull()
+            ?: return TileData(emptyList(), emptyList(), emptyList())
+        val rawWays = ArrayList<JSONObject>()
+        val foundPlaces = ArrayList<DoubleArray>()
+        val foundResidential = ArrayList<DoubleArray>()
+        val cs = cos(Math.toRadians(refLat))
         for (i in 0 until arr.length()) {
             val e = arr.optJSONObject(i) ?: continue
             val tags = e.optJSONObject("tags") ?: continue
-            val base = parseMax(tags.optString("maxspeed")) ?: highwayDefault(tags.optString("highway")) ?: continue
+            val place = tags.optString("place")
+            if (place.isNotEmpty()) {
+                val plat = e.optDouble("lat", Double.NaN)
+                val plon = e.optDouble("lon", Double.NaN)
+                if (plat.isFinite() && plon.isFinite()) {
+                    val radius = when (place) {
+                        "city" -> 6000.0
+                        "town" -> 3000.0
+                        "village", "suburb" -> 1200.0
+                        "hamlet" -> 600.0
+                        else -> 800.0
+                    }
+                    foundPlaces.add(doubleArrayOf(plat, plon, radius))
+                }
+            }
+            val landuse = tags.optString("landuse")
+            val g = e.optJSONArray("geometry")
+            if (g != null) {
+                val pts = ArrayList<DoubleArray>()
+                for (j in 0 until g.length()) {
+                    val p = g.optJSONObject(j) ?: continue
+                    val plat = p.optDouble("lat", Double.NaN)
+                    val plon = p.optDouble("lon", Double.NaN)
+                    if (plat.isFinite() && plon.isFinite()) pts.add(doubleArrayOf(plat, plon))
+                }
+                if (landuse == "residential" || tags.optString("place") == "suburb") {
+                    foundResidential.addAll(pts)
+                }
+                if (tags.optString("highway").isNotEmpty() && pts.size >= 2) {
+                    rawWays.add(e)
+                }
+            }
+        }
+        val urban = isUrban(refLat, refLon, cs, foundPlaces, foundResidential)
+        val out = ArrayList<Way>()
+        for (e in rawWays) {
+            val tags = e.optJSONObject("tags") ?: continue
+            val highway = tags.optString("highway")
+            val explicitBase = parseMax(tags.optString("maxspeed"))
+                ?: parseMax(tags.optString("source:maxspeed"))
+                ?: parseMax(tags.optString("maxspeed:type"))
+            val base = explicitBase ?: highwayDefault(highway, urban) ?: continue
             val fwd = parseMax(tags.optString("maxspeed:forward"))
             val bwd = parseMax(tags.optString("maxspeed:backward"))
             val g = e.optJSONArray("geometry") ?: continue
@@ -255,9 +335,28 @@ object SpeedLimitOsm {
                 val p = g.optJSONObject(j) ?: continue
                 pts.add(doubleArrayOf(p.optDouble("lat"), p.optDouble("lon")))
             }
-            if (pts.size >= 2) out.add(Way(pts, base, fwd, bwd))
+            if (pts.size >= 2) {
+                out.add(Way(pts, base, fwd, bwd, explicitBase != null || fwd != null || bwd != null))
+            }
         }
-        return out
+        return TileData(out, foundPlaces, foundResidential)
+    }
+
+    private fun isUrban(
+        lat: Double, lon: Double, cs: Double,
+        places: List<DoubleArray>, residential: List<DoubleArray>
+    ): Boolean {
+        for (p in places) {
+            val dx = (p[1] - lon) * 111320.0 * cs
+            val dy = (p[0] - lat) * 111320.0
+            if (hypot(dx, dy) <= p[2]) return true
+        }
+        for (p in residential) {
+            val dx = (p[1] - lon) * 111320.0 * cs
+            val dy = (p[0] - lat) * 111320.0
+            if (hypot(dx, dy) <= 250.0) return true
+        }
+        return false
     }
 
     private fun parseMax(s: String): Int? {
@@ -272,13 +371,14 @@ object SpeedLimitOsm {
         return if (n in 10..150) n else null
     }
 
-    private fun highwayDefault(h: String): Int? = when (h) {
+    // В России за пределами населённых пунктов на primary/secondary/tertiary действует 90,
+    // а 60 — только в городе/посёлке. Раньше все эти дороги получали 60 по умолчанию.
+    private fun highwayDefault(h: String, urban: Boolean): Int? = when (h) {
         "motorway" -> 110
         "motorway_link" -> 90
-        "trunk", "trunk_link" -> 90
-        "primary", "primary_link" -> 60
-        "secondary", "secondary_link" -> 60
-        "tertiary", "tertiary_link" -> 60
+        "trunk", "trunk_link" -> if (urban) 60 else 90
+        "primary", "primary_link", "secondary", "secondary_link",
+        "tertiary", "tertiary_link" -> if (urban) 60 else 90
         "unclassified", "residential", "road", "service" -> 60
         "living_street" -> 20
         else -> null
@@ -333,7 +433,9 @@ object SpeedLimitOsm {
                     w.max != null -> w.max
                     else -> w.maxForward ?: w.maxBackward
                 } ?: continue
-                val score = d + align * 0.2
+                // Явно указанный maxspeed на OSM важнее предположения по типу дороги,
+                // чтобы соседняя мелкая дорога с дефолтными 60 не перебивала нашу.
+                val score = d * 1.2 + align * 0.35 + (if (w.explicit) 0.0 else 45.0)
                 if (score < bestScore) {
                     bestScore = score
                     bestLimit = lim

@@ -176,12 +176,19 @@ fun HomeScreen(
     val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
     val camLimit by com.neondrive.player.SpeedCams.limit.collectAsState()
     val camDistance by com.neondrive.player.SpeedCams.distance.collectAsState()
-    val liveLimit: Int? = osmLimit ?: navLimit
+    // Лимит от навигатора приоритетнее расчётного OSM, а камера — важнее обоих.
+    val liveLimit: Int? = navLimit ?: osmLimit
     var lastLimit by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(liveLimit) {
-        if (liveLimit != null && liveLimit in 5..180) lastLimit = liveLimit
+        if (liveLimit != null && liveLimit in 5..180) {
+            lastLimit = liveLimit
+        } else if (liveLimit == null) {
+            delay(5000)
+            if (liveLimit == null) lastLimit = null
+        }
     }
-    val limitToShow: Int? = camLimit ?: liveLimit ?: lastLimit ?: 60
+    // Если достоверного лимита нет, круг скрываем вместо постоянного «60».
+    val limitToShow: Int? = camLimit ?: liveLimit ?: lastLimit
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }

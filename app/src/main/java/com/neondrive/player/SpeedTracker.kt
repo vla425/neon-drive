@@ -27,7 +27,7 @@ class SpeedTracker(private val context: Context) : LocationListener {
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return
         runCatching {
-            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this)
+            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, this)
         SpeedCams.load(context)
             started = true
         }
