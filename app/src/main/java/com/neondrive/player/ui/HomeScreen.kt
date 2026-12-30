@@ -1,40 +1,46 @@
 package com.neondrive.player.ui
 
-import androidx.compose.foundation.layout.offset
-import kotlin.math.roundToInt
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import java.io.File
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.animation.core.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import android.app.role.RoleManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -42,37 +48,43 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import com.neondrive.player.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.neondrive.player.player.PlayerHolder
 import com.neondrive.player.player.PlayerUiState
 import kotlinx.coroutines.delay
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.sin
 
-private val BgTop = Color(0xFF0A0A14)
-private val BgMid = Color(0xFF12112A)
-private val BgBot = Color(0xFF0D1B2A)
-private val CardBg = Color(0xF00D0C22)
-private val CardBg2 = Color(0xEE15122B)
+private val DsCyan = Color(0xFF00E5FF)
+private val DsMagenta = Color(0xFFFF2BD6)
+private val DsViolet = Color(0xFF7B3BFF)
+private val DsPanel = Color(0xE60D0E23)
+private val DsPanel2 = Color(0xE6131230)
+private val DsTextDim = Color(0xFFA3A1BE)
 
 internal fun launchPackage(ctx: Context, pkg: String) {
     ctx.packageManager.getLaunchIntentForPackage(pkg)?.let {
@@ -101,17 +113,17 @@ fun HomeScreen(
     var showAllApps by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
-    val osmPerm = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    val osmPerm = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
     ) { ok -> if (ok) com.neondrive.player.SpeedLimitOsm.begin(context) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    LaunchedEffect(Unit) {
         if (androidx.core.content.ContextCompat.checkSelfPermission(
                 context, android.Manifest.permission.ACCESS_FINE_LOCATION
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         ) com.neondrive.player.SpeedLimitOsm.begin(context)
         else osmPerm.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
-    val prefs = remember { context.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences("neon", Context.MODE_PRIVATE) }
     LaunchedEffect(Unit) {
         val nm = context.getSystemService(android.app.NotificationManager::class.java)
         val enabled = nm?.isNotificationListenerAccessGranted(
@@ -121,13 +133,12 @@ fun HomeScreen(
             prefs.edit().putBoolean("asked_nav_access", true).apply()
             runCatching {
                 context.startActivity(
-                    android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
         }
     }
-    val navMan by com.neondrive.player.NavState.maneuver.collectAsState()
     val navDist by com.neondrive.player.NavState.distance.collectAsState()
     val navLimit by com.neondrive.player.NavState.limit.collectAsState()
     var carX by remember { mutableStateOf(prefs.getFloat("car_x", 0f)) }
@@ -136,7 +147,7 @@ fun HomeScreen(
     LaunchedEffect(Unit) {
         while (true) {
             limit = com.neondrive.player.SpeedLimitProvider.current(context)
-            kotlinx.coroutines.delay(20_000)
+            delay(20_000)
         }
     }
     val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
@@ -157,20 +168,35 @@ fun HomeScreen(
             }
         }
     }
-
     LaunchedEffect(Unit) {
         while (true) {
             now = Date()
-            delay(10_000)
+            delay(1000)
         }
     }
-
+    val onSettings: () -> Unit = {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + context.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+    val onNavigate: () -> Unit = {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(BgTop, BgMid, BgBot))
+            Brush.verticalGradient(listOf(Color(0xFF080916), Color(0xFF0D0A24), Color(0xFF070812)))
         )
     ) {
-        NeonGlowBackdrop()
+        NeonBackdrop()
         DefaultLauncherPrompt()
         BoxWithConstraints(
             Modifier.fillMaxSize()
@@ -180,71 +206,57 @@ fun HomeScreen(
             val wide = maxWidth > maxHeight
             if (wide) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SidePanel(
-                        onSettings = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:" + context.packageName))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        },
-                        onAllApps = { showAllApps = true },
-                        onNavigate = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        }
-                    )
+                    SidePanel(now, onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
+                        Modifier.width(72.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.weight(0.75f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TopStatusBar(now, Modifier.fillMaxWidth().height(22.dp))
+                        Row(Modifier.weight(0.68f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
-                                Modifier.weight(0.38f).fillMaxHeight())
-                            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
-                            CarPanel(speedKmh, now, carFile, carX, carY, limitToShow, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
-                            VerticalEq(Modifier.width(22.dp).fillMaxHeight(0.72f))
+                                Modifier.weight(0.31f).fillMaxHeight())
+                            CarPanel(speedKmh, carFile, carX, carY, limitToShow,
+                                { dx, dy -> carX += dx; carY += dy },
+                                { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
+                                { carPicker.launch("image/*") },
+                                Modifier.weight(0.69f).fillMaxHeight())
                         }
-                        }
-                        Row(Modifier.weight(0.25f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(0.32f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppsCard(radioPkg, shortcuts,
                                 onPickRadio = { pickFor = "radio" },
                                 onAdd = { pickFor = "add" },
                                 onRemove = { removeTarget = it },
-                                modifier = Modifier.weight(0.60f).fillMaxHeight())
+                                modifier = Modifier.weight(0.58f).fillMaxHeight())
                             RadioCard(radioPkg, spectrum,
-                                Modifier.weight(0.40f).fillMaxHeight())
+                                onPickRadio = { pickFor = "radio" },
+                                modifier = Modifier.weight(0.42f).fillMaxHeight())
                         }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TopStatusBar(now, Modifier.fillMaxWidth().height(24.dp))
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
-                        Modifier.fillMaxWidth().height(260.dp))
-                    Row(Modifier.fillMaxWidth().height(280.dp), verticalAlignment = Alignment.CenterVertically) {
-                        VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
-                        CarPanel(speedKmh, now, carFile, carX, carY, limitToShow, { dx, dy -> carX += dx; carY += dy }, { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() }, { carPicker.launch("image/*") }, Modifier.weight(1f).fillMaxHeight())
-                        VerticalEq(Modifier.width(18.dp).fillMaxHeight(0.72f))
-                    }
+                        Modifier.fillMaxWidth().height(270.dp))
+                    CarPanel(speedKmh, carFile, carX, carY, limitToShow,
+                        { dx, dy -> carX += dx; carY += dy },
+                        { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
+                        { carPicker.launch("image/*") },
+                        Modifier.fillMaxWidth().height(300.dp))
                     AppsCard(radioPkg, shortcuts,
                         onPickRadio = { pickFor = "radio" },
                         onAdd = { pickFor = "add" },
                         onRemove = { removeTarget = it },
-                        modifier = Modifier.fillMaxWidth().height(120.dp))
-                    RadioCard(radioPkg, spectrum, Modifier.fillMaxWidth().height(140.dp))
+                        modifier = Modifier.fillMaxWidth().height(112.dp))
+                    RadioCard(radioPkg, spectrum,
+                        onPickRadio = { pickFor = "radio" },
+                        modifier = Modifier.fillMaxWidth().height(140.dp))
+                    SideRow(onSettings, { showAllApps = true }, onNavigate, onOpenPlayer)
                 }
             }
         }
-
         if (showAllApps) {
             AppsPanel(onClose = { showAllApps = false })
         }
-
         pickFor?.let { target ->
             AppsPanel(
                 onClose = { pickFor = null },
@@ -252,7 +264,6 @@ fun HomeScreen(
                 onPick = { pkg -> if (target == "radio") onSetRadio(pkg) else onAddShortcut(pkg) }
             )
         }
-
         removeTarget?.let { pkg ->
             AlertDialog(
                 onDismissRequest = { removeTarget = null },
@@ -267,75 +278,138 @@ fun HomeScreen(
 }
 
 @Composable
-private fun NeonGlowBackdrop() {
+private fun NeonBackdrop() {
     Canvas(Modifier.fillMaxSize()) {
         drawCircle(
-            Brush.radialGradient(
-                listOf(Color(0x558A3AFF), Color.Transparent),
-                center = Offset(size.width * 0.62f, size.height * 0.55f),
-                radius = size.minDimension * 0.55f
-            ),
-            radius = size.minDimension * 0.55f,
-            center = Offset(size.width * 0.62f, size.height * 0.55f)
+            Brush.radialGradient(listOf(Color(0x555B2BFF), Color.Transparent),
+                center = Offset(size.width * 0.66f, size.height * 0.32f), radius = size.minDimension * 0.58f),
+            radius = size.minDimension * 0.58f, center = Offset(size.width * 0.66f, size.height * 0.32f)
         )
         drawCircle(
-            Brush.radialGradient(
-                listOf(Color(0x4400D4FF), Color.Transparent),
-                center = Offset(size.width * 0.05f, size.height * 0.95f),
-                radius = size.minDimension * 0.45f
-            ),
-            radius = size.minDimension * 0.45f,
-            center = Offset(size.width * 0.05f, size.height * 0.95f)
+            Brush.radialGradient(listOf(Color(0x4400C8FF), Color.Transparent),
+                center = Offset(size.width * 0.10f, size.height * 0.25f), radius = size.minDimension * 0.42f),
+            radius = size.minDimension * 0.42f, center = Offset(size.width * 0.10f, size.height * 0.25f)
+        )
+        drawCircle(
+            Brush.radialGradient(listOf(Color(0x33FF3BD4), Color.Transparent),
+                center = Offset(size.width * 0.85f, size.height * 0.92f), radius = size.minDimension * 0.46f),
+            radius = size.minDimension * 0.46f, center = Offset(size.width * 0.85f, size.height * 0.92f)
         )
     }
 }
 
 @Composable
 private fun SidePanel(
+    now: Date,
     onSettings: () -> Unit,
     onAllApps: () -> Unit,
-    onNavigate: () -> Unit
+    onNavigate: () -> Unit,
+    onOpenPlayer: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val shape = RoundedCornerShape(22.dp)
     Column(
-        Modifier.width(74.dp).fillMaxHeight()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xCC0B0E18))
-            .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(22.dp))
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier.clip(shape).background(Color(0xCC090A18)).border(1.dp, Color(0x1AFFFFFF), shape)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        SideIconButton(Icons.Default.Settings, "Настройки", onSettings)
-        SideIconButton(Icons.Default.Apps, "Приложения", onAllApps)
+        Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(now), color = Color.White,
+            fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(4) { Box(Modifier.size(3.dp).clip(CircleShape).background(Color(0xFFD6D4EC))) }
+        }
+        Text("4G", color = DsTextDim, fontSize = 9.sp)
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.size(44.dp).clip(CircleShape)
+                .background(Brush.sweepGradient(listOf(DsViolet, DsCyan, DsMagenta, DsViolet)))
+                .clickable { onOpenPlayer() },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF0A0B1A))
+                .border(3.dp, Color(0xFF1B1B36), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.MusicNote, "Плеер", tint = Color(0xFFC4B5FF), modifier = Modifier.size(15.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SideGlyph(Icons.Default.Settings, "Настройки", onSettings)
+        Spacer(Modifier.height(8.dp))
+        SideGlyph(Icons.Default.Apps, "Приложения", onAllApps)
         Spacer(Modifier.weight(1f))
-        SideIconButton(Icons.Default.Navigation, "Навигация", onNavigate, accent = true)
+        Box(
+            Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2AD8FF), Color(0xFF7B3BFF), Color(0xFFFF44D0))))
+                .clickable { onNavigate() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Navigation, "Навигация", tint = Color.White, modifier = Modifier.size(30.dp))
+        }
     }
 }
 
 @Composable
-private fun SideIconButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    accent: Boolean = false
-) {
-    val shape = RoundedCornerShape(16.dp)
-    val mod = Modifier.size(50.dp).clip(shape)
-    if (accent) mod.background(Brush.linearGradient(listOf(Color(0xFF8A5CFF), Color(0xFF5C3AFF))))
-    else mod.background(Color(0x22FFFFFF))
-    IconButton(onClick = onClick, modifier = mod) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(26.dp))
+private fun SideGlyph(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(Modifier.size(42.dp).clip(CircleShape).clickable { onClick() }, contentAlignment = Alignment.Center) {
+        Icon(icon, description, tint = Color(0xFF8F8DAA), modifier = Modifier.size(22.dp))
     }
 }
 
 @Composable
-private fun NeonCard(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
-    Box(
-        modifier.clip(shape).background(CardBg)
-            .border(1.dp, Brush.linearGradient(listOf(Color(0xFF8A3AFF), Color(0xFF00D4FF))), shape),
-        content = content
-    )
+private fun SideRow(onSettings: () -> Unit, onAllApps: () -> Unit, onNavigate: () -> Unit, onOpenPlayer: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Color(0xCC090A18))
+            .border(1.dp, Color(0x1AFFFFFF), shape).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
+    ) {
+        SideGlyph(Icons.Default.Settings, "Настройки", onSettings)
+        SideGlyph(Icons.Default.Apps, "Приложения", onAllApps)
+        SideGlyph(Icons.Default.MusicNote, "Плеер", onOpenPlayer)
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2AD8FF), Color(0xFF7B3BFF), Color(0xFFFF44D0))))
+                .clickable { onNavigate() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Navigation, "Навигация", tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun TopStatusBar(now: Date, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val battery = remember(now) {
+        runCatching {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        }.getOrDefault(0).let { if (it in 0..100) it else 0 }
+    }
+    val timeText = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
+    val dayText = remember(now) {
+        SimpleDateFormat("EE", Locale.forLanguageTag("ru")).format(now).uppercase(Locale.forLanguageTag("ru"))
+    }
+    Row(modifier, horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Text("$dayText $timeText", color = Color(0xFFD6D4EC), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.width(14.dp))
+        Icon(Icons.Default.Cloud, null, tint = Color(0xFFFFD54A), modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("28°", color = Color(0xFFD6D4EC), fontSize = 12.sp)
+        Spacer(Modifier.width(12.dp))
+        Icon(Icons.Default.Mic, null, tint = Color(0xFFB8B6D0), modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Default.Bluetooth, null, tint = Color(0xFF56E0A8), modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(10.dp))
+        Icon(Icons.Default.Wifi, null, tint = Color(0xFFD6D4EC), modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.size(width = 22.dp, height = 11.dp).clip(RoundedCornerShape(3.dp))
+            .border(1.dp, Color(0xFFB8B6D0), RoundedCornerShape(3.dp)).padding(2.dp)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(battery / 100f).clip(RoundedCornerShape(1.dp)).background(Color(0xFFD6D4EC)))
+        }
+        Spacer(Modifier.width(5.dp))
+        Text("$battery", color = Color(0xFFD6D4EC), fontSize = 12.sp)
+    }
 }
 
 @Composable
@@ -347,51 +421,59 @@ private fun MusicCard(
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    NeonCard(modifier.clickable { onOpenPlayer() }) {
-        if (state.albumArt != null) {
-            AsyncImage(
-                model = state.albumArt, contentDescription = "Обложка альбома",
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-            )
-            Box(Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xE60A0A18), Color(0x990A0A18), Color(0xF00A0A18)))
-            ))
-        }
-        Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Bluetooth, null, tint = Color(0xFFA0A0B8), modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Bluetooth", color = Color(0xFFA0A0B8), fontSize = 11.sp)
+    val shape = RoundedCornerShape(30.dp)
+    val innerShape = RoundedCornerShape(28.dp)
+    Box(
+        modifier.clip(shape)
+            .background(Brush.linearGradient(listOf(DsCyan, Color(0xFF5B3BFF), DsMagenta, DsCyan)))
+            .padding(2.dp)
+    ) {
+        Box(Modifier.fillMaxSize().clip(innerShape).background(Color(0xF00B0A1C)).clickable { onOpenPlayer() }) {
+            if (state.albumArt != null) {
+                AsyncImage(
+                    model = state.albumArt, contentDescription = "Обложка альбома",
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color(0xE60A0A18), Color(0xB30A0A18), Color(0xF20A0A18)))
+                ))
+            }
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Bluetooth, null, tint = Color(0xFFB0B0CC), modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Bluetooth 5.1", color = Color(0xFFB0B0CC), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.MusicNote, null, tint = Color(0xFFD6D4EC), modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.weight(1f))
-                Icon(Icons.Default.MusicNote, null, tint = Color(0xFF00D4FF), modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.weight(0.6f))
-            Text(state.title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Text(state.artist, color = Color(0xFFA0A0B8), fontSize = 13.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(12.dp))
-            val progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
-                .background(Color(0xFF33334D))) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight()
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF00D4FF), Color(0xFF8A3AFF)))))
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Default.SkipPrevious, "Предыдущий", tint = Color.White, modifier = Modifier.size(28.dp))
+                Text(state.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(2.dp))
+                Text(state.artist, color = Color(0xFFA09EB8), fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2B2A44))) {
+                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight()
+                        .background(Brush.horizontalGradient(listOf(DsCyan, Color(0xFF7B3BFF)))))
                 }
-                IconButton(onClick = onPlayPause, modifier = Modifier.size(56.dp).clip(CircleShape)
-                    .background(Color(0x33FFFFFF))) {
-                    Icon(
-                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        "Играть", tint = Color.White, modifier = Modifier.size(34.dp)
-                    )
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Default.SkipNext, "Следующий", tint = Color.White, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(46.dp)) {
+                        Icon(Icons.Default.SkipPrevious, "Предыдущий", tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
+                    IconButton(onClick = onPlayPause, modifier = Modifier.size(52.dp)) {
+                        Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            "Играть", tint = Color.White, modifier = Modifier.size(38.dp))
+                    }
+                    IconButton(onClick = onNext, modifier = Modifier.size(46.dp)) {
+                        Icon(Icons.Default.SkipNext, "Следующий", tint = Color.White, modifier = Modifier.size(32.dp))
+                    }
                 }
             }
         }
@@ -401,7 +483,6 @@ private fun MusicCard(
 @Composable
 private fun CarPanel(
     speedKmh: Int?,
-    now: Date,
     carFile: File?,
     carX: Float,
     carY: Float,
@@ -414,100 +495,95 @@ private fun CarPanel(
     val shape = RoundedCornerShape(26.dp)
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
-    Box(modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
-        .clip(shape).background(CardBg2).border(1.dp, Color(0x22FFFFFF), shape)
-        .pointerInput(Unit) {
-            detectTapGestures(onLongPress = { onPickCar() })
-        }
-        .pointerInput(panelW, panelH) {
-            detectDragGestures(
-                onDragEnd = { onMoveEnd() },
-                onDrag = { change, drag ->
-                    change.consume()
-                    onMoveCar(drag.x / panelW, drag.y / panelH)
+    val carBitmap = remember(carFile) {
+        carFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
+    }
+    Box(
+        modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
+            .clip(shape).background(Color(0xFF0C0A22)).border(1.dp, Color(0x22FFFFFF), shape)
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { onPickCar() }) }
+            .pointerInput(panelW, panelH) {
+                detectDragGestures(
+                    onDragEnd = { onMoveEnd() },
+                    onDrag = { change, drag ->
+                        change.consume()
+                        onMoveCar(drag.x / panelW, drag.y / panelH)
+                    }
+                )
+            }
+    ) {
+        CarScene(speedKmh, carBitmap, carX, carY, Modifier.fillMaxSize())
+        Column(Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 14.dp)) {
+            Text((speedKmh ?: 0).toString(), color = Color.White, fontSize = 40.sp,
+                fontWeight = FontWeight.Black, lineHeight = 38.sp)
+            Text("км/ч", color = DsTextDim, fontSize = 11.sp)
+            if (limit != null) {
+                Spacer(Modifier.height(8.dp))
+                val over = (speedKmh ?: 0) > limit
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape)
+                        .background(if (over) Color(0xFFE53935) else Color.White)
+                        .border(3.dp, Color(0xFFE53935), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(limit.toString(), color = if (over) Color.White else Color(0xFF101018),
+                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
-            )
-        }) {
-        MapCanvas(Modifier.fillMaxSize())
+            }
+        }
+        Box(
+            Modifier.align(Alignment.CenterStart).padding(start = 24.dp).size(32.dp)
+                .clip(RoundedCornerShape(9.dp)).background(Color(0x1FFFFFFF)).clickable { onPickCar() },
+            contentAlignment = Alignment.Center
+        ) {
+            HexGlyph(Modifier.size(20.dp))
+        }
+        Text("3D", Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 16.dp),
+            color = Color(0xFFB2B0CC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         if (com.neondrive.player.NavState.active) {
             val ang by com.neondrive.player.NavState.angleFlow.collectAsState()
             val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
-            Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            val st = com.neondrive.player.NavState.street.collectAsState().value
+            Column(Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
                 val camAlert by com.neondrive.player.SpeedCams.alert.collectAsState()
                 if (camAlert != null) {
-                    Text(
-                        camAlert!!,
-                        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(Color(0xCCB00020), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Text(camAlert!!, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(Color(0xCCB00020), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
                 NavArrow(ang)
-                    if (dst.isNotBlank()) {
-                    Spacer(Modifier.height(0.dp))
-                    Text(
-                        dst,
-                        color = Color(0xFF00E5FF),
-                        fontSize = 19.sp,
-                        lineHeight = 19.sp,
+                if (dst.isNotBlank()) {
+                    Text(dst, color = Color(0xFF00E5FF), fontSize = 19.sp, lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                    val st = com.neondrive.player.NavState.street.collectAsState().value
+                        modifier = Modifier.background(Color(0xCC05060C), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp))
                     if (!st.isNullOrBlank()) {
-                        Text(st, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 200.dp))
+                        Text(st, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
                     }
                 }
             }
         }
-        var tick by remember { mutableStateOf(0L) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                tick = System.currentTimeMillis()
-                kotlinx.coroutines.delay(1000)
-            }
+    }
+}
+
+@Composable
+private fun HexGlyph(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = min(size.width, size.height) / 2f
+        val path = Path()
+        for (i in 0 until 6) {
+            val a = Math.toRadians(60.0 * i - 30.0)
+            val x = cx + (r * kotlin.math.cos(a)).toFloat()
+            val y = cy + (r * kotlin.math.sin(a)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 20.dp)) {
-            val clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-            Text(clockText, color = Color.Black, fontSize = 38.sp, fontWeight = FontWeight.Bold,
-                style = androidx.compose.ui.text.TextStyle(drawStyle = Stroke(width = 12f, join = StrokeJoin.Round)))
-            Text(clockText, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
-        }
-        Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 14.dp, bottom = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(96.dp).clip(CircleShape).background(Color(0xFF05060C)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text((speedKmh ?: 0).toString(), color = Color.White,
-                            fontSize = 40.sp, fontWeight = FontWeight.Black, lineHeight = 40.sp)
-                        Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 11.sp)
-                    }
-                }
-                run {
-                    val over = limit != null && (speedKmh ?: 0) > limit
-                    Spacer(Modifier.width(0.dp))
-                    Box(
-                        Modifier.size(72.dp).offset(x = (-14).dp).clip(CircleShape)
-                            .background(if (over) Color(0xFFFF3B3B) else Color.White)
-                            .border(4.dp, Color(0xFFFF3B3B), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(limit?.toString() ?: "--", color = if (over) Color.White else Color(0xFF101018),
-                            fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
+        path.close()
+        drawPath(path, Color.White, style = Stroke(width = 2.2f))
+        drawCircle(Color.White, radius = r * 0.24f, center = Offset(cx, cy), style = Stroke(width = 2.2f))
     }
 }
 
@@ -531,10 +607,8 @@ private fun NavArrow(angleDeg: Float) {
         val stemW = w * 0.34f
         val hingeY = h * 0.55f
         val tint = Color(0xFF00D8FF)
-
         drawRect(tint, Offset(w / 2 - stemW / 2, hingeY), Size(stemW, h - hingeY))
         drawCircle(tint, stemW / 2f, Offset(w / 2, hingeY))
-
         rotate(angle, pivot = Offset(w / 2, hingeY)) {
             val headY = h * 0.28f
             val path = Path().apply {
@@ -553,7 +627,13 @@ private fun NavArrow(angleDeg: Float) {
 }
 
 @Composable
-private fun CarScene(speedKmh: Int?, modifier: Modifier) {
+private fun CarScene(
+    speedKmh: Int?,
+    carBitmap: ImageBitmap?,
+    carX: Float,
+    carY: Float,
+    modifier: Modifier = Modifier
+) {
     var phase by remember { mutableStateOf(0f) }
     val currentSpeed by rememberUpdatedState(speedKmh ?: 0)
     LaunchedEffect(Unit) {
@@ -562,9 +642,7 @@ private fun CarScene(speedKmh: Int?, modifier: Modifier) {
             androidx.compose.runtime.withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                    if (currentSpeed > 0) {
-                        phase += dt * (0.25f + currentSpeed / 50f)
-                    }
+                    phase += dt * (0.18f + currentSpeed / 35f)
                 }
                 last = now
             }
@@ -573,38 +651,147 @@ private fun CarScene(speedKmh: Int?, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val horizon = h * 0.44f
-        val cx = w * 0.50f
+        val cx = w * 0.5f
+        val horizon = h * 0.46f
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF0A0820), Color(0xFF1C0D42), Color(0xFF0B0920)),
+            startY = 0f, endY = h))
         drawCircle(
-            Brush.radialGradient(
-                listOf(Color(0x668A3AFF), Color(0x2200D4FF), Color.Transparent),
-                center = Offset(cx, horizon + h * 0.12f), radius = w * 0.48f
-            ),
-            radius = w * 0.48f, center = Offset(cx, horizon + h * 0.12f)
+            Brush.radialGradient(listOf(Color(0xAA8A3AFF), Color(0x552B6BFF), Color.Transparent),
+                center = Offset(cx, horizon), radius = w * 0.55f),
+            radius = w * 0.55f, center = Offset(cx, horizon)
         )
-        for (i in 0..8) {
-            val t = i / 8f
-            val y = horizon + (h - horizon) * t * t
-            drawLine(Color(0x33B9A6FF), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+        drawCircle(
+            Brush.radialGradient(listOf(Color(0x66FF4BD8), Color.Transparent),
+                center = Offset(cx, horizon), radius = w * 0.34f),
+            radius = w * 0.34f, center = Offset(cx, horizon)
+        )
+        drawLine(
+            Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFD6B8FF), Color(0xFFFF7BE5), Color(0xFFD6B8FF), Color.Transparent)),
+            Offset(0f, horizon), Offset(w, horizon), strokeWidth = 2.5f
+        )
+        val gridColor = Color(0x667A5CFF)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(3f, 9f), 0f)
+        for (i in 0..10) {
+            val t = i / 10f
+            val y = horizon + (h - horizon) * (t * t)
+            drawLine(gridColor.copy(alpha = 0.10f + 0.30f * t), Offset(0f, y), Offset(w, y),
+                strokeWidth = 1.2f, pathEffect = dash)
         }
+        for (i in -12..12) {
+            val bx = cx + i * w * 0.085f
+            drawLine(gridColor.copy(alpha = 0.28f), Offset(cx, horizon), Offset(bx, h),
+                strokeWidth = 1.2f, pathEffect = dash)
+        }
+        val roadTopW = w * 0.035f
+        val roadBottomW = w * 0.62f
+        val road = Path().apply {
+            moveTo(cx - roadTopW, horizon)
+            lineTo(cx + roadTopW, horizon)
+            lineTo(cx + roadBottomW, h)
+            lineTo(cx - roadBottomW, h)
+            close()
+        }
+        drawPath(road, Brush.verticalGradient(listOf(Color(0xFF2A1B55), Color(0xFF17112E), Color(0xFF0C0A1C)),
+            startY = horizon, endY = h))
         for (side in listOf(-1f, 1f)) {
-            for (i in 0..9) {
-                val p = ((i / 10f) + phase) % 1f
-                val p2 = (p + 0.045f).coerceAtMost(1f)
-                val y1 = horizon + (h - horizon) * p * p
-                val y2 = horizon + (h - horizon) * p2 * p2
-                val x1 = cx + side * (w * 0.015f + w * 0.33f * p)
-                val x2 = cx + side * (w * 0.015f + w * 0.33f * p2)
-                val hue = (phase * 90f + i * 26f + if (side > 0) 0f else 40f) % 360f
-                val col = Color.hsv(hue, 0.85f, 1f).copy(alpha = 0.28f + 0.55f * p)
-                drawLine(
-                    col, Offset(x1, y1), Offset(x2, y2),
-                    strokeWidth = 2f + 14f * p * p,
-                    cap = StrokeCap.Round
-                )
-            }
+            val top = Offset(cx + side * roadTopW, horizon)
+            val bottom = Offset(cx + side * roadBottomW, h)
+            drawLine(Color(0x55B07BFF), top, bottom, strokeWidth = 12f, cap = StrokeCap.Round)
+            drawLine(Color(0xFFB58CFF), top, bottom, strokeWidth = 3f, cap = StrokeCap.Round)
+        }
+        val roadDash = PathEffect.dashPathEffect(floatArrayOf(10f, 26f), -phase * 80f)
+        drawLine(Color(0x559C8CFF), Offset(cx, horizon), Offset(cx, h),
+            strokeWidth = 3f, cap = StrokeCap.Round, pathEffect = roadDash)
+        for (k in 0..3) {
+            val y = horizon + (h - horizon) * (0.15f + 0.22f * k)
+            val edgeX = cx - roadTopW - (roadBottomW - roadTopW) * (y - horizon) / (h - horizon)
+            drawLine(Color(0x225B9CFF), Offset(0f, y), Offset(edgeX, y), strokeWidth = 1.5f, pathEffect = dash)
+        }
+        val carCx = cx + carX * w
+        val bottom = h * 0.86f + carY * h
+        if (carBitmap != null) {
+            val targetW = w * 0.44f
+            val scale = targetW / carBitmap.width
+            val targetH = carBitmap.height * scale
+            drawImage(
+                image = carBitmap,
+                dstOffset = IntOffset((carCx - targetW / 2f).toInt(), (bottom - targetH).toInt()),
+                dstSize = IntSize(targetW.toInt(), targetH.toInt())
+            )
+        } else {
+            drawCarRear(carCx, bottom, w, h)
         }
     }
+}
+
+private fun DrawScope.drawCarRear(carCx: Float, bottom: Float, w: Float, h: Float) {
+    val carW = w * 0.44f
+    val carH = h * 0.40f
+    val left = carCx - carW / 2f
+    val right = carCx + carW / 2f
+    val top = bottom - carH
+    drawOval(Color(0x99000000), topLeft = Offset(left - carW * 0.06f, bottom - carH * 0.10f),
+        size = Size(carW * 1.12f, carH * 0.22f))
+    val body = Path().apply {
+        moveTo(left + carW * 0.06f, bottom - carH * 0.10f)
+        lineTo(left + carW * 0.015f, bottom - carH * 0.42f)
+        quadraticBezierTo(left + carW * 0.02f, bottom - carH * 0.58f, left + carW * 0.15f, bottom - carH * 0.63f)
+        lineTo(left + carW * 0.24f, top + carH * 0.07f)
+        quadraticBezierTo(carCx, top - carH * 0.02f, right - carW * 0.24f, top + carH * 0.07f)
+        lineTo(right - carW * 0.15f, bottom - carH * 0.63f)
+        quadraticBezierTo(right - carW * 0.02f, bottom - carH * 0.58f, right - carW * 0.015f, bottom - carH * 0.42f)
+        lineTo(right - carW * 0.06f, bottom - carH * 0.10f)
+        quadraticBezierTo(carCx, bottom + carH * 0.02f, left + carW * 0.06f, bottom - carH * 0.10f)
+        close()
+    }
+    drawPath(body, Brush.verticalGradient(listOf(Color(0xFF3A315E), Color(0xFF1A1730), Color(0xFF090814)),
+        startY = top, endY = bottom))
+    drawLine(Color(0x44D6C8FF), Offset(left + carW * 0.24f, top + carH * 0.07f),
+        Offset(right - carW * 0.24f, top + carH * 0.07f), strokeWidth = 2f)
+    val winLeft = carCx - carW * 0.24f
+    val winTop = top + carH * 0.10f
+    val winW = carW * 0.48f
+    val winH = carH * 0.17f
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0xFF1B2150), Color(0xFF0B0E22)), startY = winTop, endY = winTop + winH),
+        topLeft = Offset(winLeft, winTop), size = Size(winW, winH), cornerRadius = CornerRadius(carH * 0.035f)
+    )
+    for (i in 1..5) {
+        val x = winLeft + winW * i / 6f
+        drawLine(Color(0x33A6B8FF), Offset(x, winTop + winH * 0.18f), Offset(x, winTop + winH * 0.82f),
+            strokeWidth = 1.2f)
+    }
+    val lightY = bottom - carH * 0.40f
+    val lightLeft = left + carW * 0.06f
+    val lightRight = right - carW * 0.06f
+    drawRoundRect(Color(0x55FF1F4F), topLeft = Offset(lightLeft, lightY - carH * 0.025f),
+        size = Size(lightRight - lightLeft, carH * 0.065f), cornerRadius = CornerRadius(carH * 0.03f))
+    drawRoundRect(
+        Brush.horizontalGradient(listOf(Color(0xFFFF2348), Color(0xFFFF6A7C), Color(0xFFFF2348))),
+        topLeft = Offset(lightLeft, lightY), size = Size(lightRight - lightLeft, carH * 0.022f),
+        cornerRadius = CornerRadius(carH * 0.012f)
+    )
+    drawCircle(Color(0xFFFFD0D8), radius = carH * 0.014f, center = Offset(lightLeft + carW * 0.02f, lightY + carH * 0.011f))
+    drawCircle(Color(0xFFFFD0D8), radius = carH * 0.014f, center = Offset(lightRight - carW * 0.02f, lightY + carH * 0.011f))
+    drawRoundRect(Color(0xFF0B0A1A), topLeft = Offset(left + carW * 0.04f, bottom - carH * 0.20f),
+        size = Size(carW * 0.92f, carH * 0.12f), cornerRadius = CornerRadius(carH * 0.04f))
+    for (sx in listOf(-0.30f, 0.22f)) {
+        drawOval(Color(0xFF3A3850), topLeft = Offset(carCx + carW * sx, bottom - carH * 0.075f),
+            size = Size(carW * 0.08f, carH * 0.035f))
+    }
+    val plateW = carW * 0.20f
+    val plateH = carH * 0.065f
+    val plateLeft = carCx - plateW / 2f
+    val plateTop = bottom - carH * 0.185f
+    drawRoundRect(Color(0xFF16142A), topLeft = Offset(plateLeft, plateTop), size = Size(plateW, plateH),
+        cornerRadius = CornerRadius(plateH * 0.25f))
+    val paint = android.graphics.Paint().apply {
+        color = android.graphics.Color.argb(215, 225, 225, 245)
+        textSize = plateH * 0.72f
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    drawContext.canvas.nativeCanvas.drawText("NEON", carCx, plateTop + plateH * 0.80f, paint)
 }
 
 @Composable
@@ -618,40 +805,67 @@ private fun AppsCard(
 ) {
     val shape = RoundedCornerShape(22.dp)
     val ctx = LocalContext.current
-    Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
-        .padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Column(Modifier.fillMaxSize()) {
-            Text("Application", color = Color(0xFFA0A0B8), fontSize = 9.sp)
-            Spacer(Modifier.height(2.dp))
-            LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                item {
-                    val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
-                    AppTile(
-                        label = info?.first ?: "Радио",
-                        bitmap = info?.second,
-                        vector = Icons.Default.Radio,
-                        onClick = { if (radioPkg == null) onPickRadio() else launchPackage(ctx, radioPkg) },
-                        onLongClick = onPickRadio
-                    )
-                }
-                items(shortcuts, key = { it }) { pkg ->
-                    val info = remember(pkg) { appLabelIcon(ctx, pkg) }
-                    AppTile(
-                        label = info?.first ?: pkg,
-                        bitmap = info?.second,
-                        vector = Icons.Default.Apps,
-                        onClick = { launchPackage(ctx, pkg) },
-                        onLongClick = { onRemove(pkg) }
-                    )
-                }
-                item {
-                    AppTile(label = "Add", bitmap = null, vector = Icons.Default.Add,
-                        onClick = onAdd, onLongClick = onAdd)
-                }
+    Column(
+        modifier.clip(shape).background(DsPanel2).border(1.dp, Color(0x1AFFFFFF), shape)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Text("Application", color = DsTextDim, fontSize = 11.sp)
+        Spacer(Modifier.height(2.dp))
+        LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            item {
+                val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
+                AppTile(
+                    label = info?.first ?: "Teyes Radio",
+                    bitmap = info?.second,
+                    vector = Icons.Default.Radio,
+                    placeholder = Brush.linearGradient(listOf(Color(0xFF41E0FF), Color(0xFF7B5CFF))),
+                    onClick = { if (radioPkg == null) onPickRadio() else launchPackage(ctx, radioPkg) },
+                    onLongClick = onPickRadio
+                )
+            }
+            items(shortcuts, key = { it }) { pkg ->
+                val info = remember(pkg) { appLabelIcon(ctx, pkg) }
+                AppTile(
+                    label = info?.first ?: prettyName(pkg),
+                    bitmap = info?.second,
+                    vector = iconForPkg(pkg),
+                    placeholder = placeholderForPkg(pkg),
+                    onClick = { launchPackage(ctx, pkg) },
+                    onLongClick = { onRemove(pkg) }
+                )
+            }
+            item {
+                AppTile(
+                    label = "Add", bitmap = null, vector = Icons.Default.Add,
+                    placeholder = Brush.linearGradient(listOf(Color(0x22FFFFFF), Color(0x22FFFFFF))),
+                    outlined = true,
+                    onClick = onAdd, onLongClick = onAdd
+                )
             }
         }
     }
+}
+
+private fun prettyName(pkg: String): String = when {
+    pkg.contains("yandex", true) -> "Yandex"
+    pkg.contains("youtube", true) -> "Youtube"
+    pkg.contains("chrome", true) -> "Google"
+    else -> pkg.substringAfterLast(".").replaceFirstChar { it.uppercase() }.take(10)
+}
+
+private fun iconForPkg(pkg: String): ImageVector = when {
+    pkg.contains("yandex", true) -> Icons.Default.Navigation
+    pkg.contains("youtube", true) -> Icons.Default.PlayArrow
+    pkg.contains("chrome", true) -> Icons.Default.Public
+    else -> Icons.Default.Apps
+}
+
+private fun placeholderForPkg(pkg: String): Brush = when {
+    pkg.contains("yandex", true) -> Brush.linearGradient(listOf(Color(0xFFFFE259), Color(0xFFFFB300)))
+    pkg.contains("youtube", true) -> Brush.linearGradient(listOf(Color(0xFFFF4B4B), Color(0xFFD50000)))
+    pkg.contains("chrome", true) -> Brush.linearGradient(listOf(Color(0xFF4285F4), Color(0xFF34A853), Color(0xFFFBBC05), Color(0xFFEA4335)))
+    else -> Brush.linearGradient(listOf(Color(0xFF4A4A6A), Color(0xFF2A2A44)))
 }
 
 @Composable
@@ -659,23 +873,32 @@ private fun AppTile(
     label: String,
     bitmap: ImageBitmap?,
     vector: ImageVector,
+    placeholder: Brush,
+    outlined: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     Column(
-        Modifier.width(68.dp)
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onClick() }, onLongPress = { onLongClick() })
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.width(68.dp).pointerInput(Unit) {
+            detectTapGestures(onTap = { onClick() }, onLongPress = { onLongClick() })
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         if (bitmap != null) {
-            Image(bitmap, contentDescription = label, modifier = Modifier.size(34.dp))
+            Image(bitmap, contentDescription = label, modifier = Modifier.size(44.dp))
         } else {
-            Icon(vector, contentDescription = label, tint = Color(0xFF00D4FF), modifier = Modifier.size(32.dp))
+            val tileMod = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(placeholder).let {
+                if (outlined) it.border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(13.dp)) else it
+            }
+            Box(tileMod, contentAlignment = Alignment.Center) {
+                Icon(vector, contentDescription = label,
+                    tint = if (outlined) Color(0xFFD6D4EC) else Color.White,
+                    modifier = Modifier.size(if (outlined) 22.dp else 25.dp))
+            }
         }
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = Color(0xFFA0A0B8), fontSize = 9.sp, maxLines = 1,
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = Color(0xFFB8B6D0), fontSize = 10.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -690,122 +913,60 @@ private val STATIONS = listOf(
 )
 
 @Composable
-private fun RadioCard(radioPkg: String?, spectrum: FloatArray, modifier: Modifier = Modifier) {
+private fun RadioCard(
+    radioPkg: String?,
+    spectrum: FloatArray,
+    onPickRadio: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val shape = RoundedCornerShape(22.dp)
     val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { ctx.getSharedPreferences("neon", Context.MODE_PRIVATE) }
     var index by remember { mutableStateOf(prefs.getInt("radio_idx", 0).coerceIn(0, STATIONS.lastIndex)) }
     val station = STATIONS[index]
-    Box(modifier.clip(shape).background(CardBg2).border(1.dp, Color(0x1AFFFFFF), shape)
-        .clickable { radioPkg?.let { launchPackage(ctx, it) } }
-        .padding(horizontal = 14.dp, vertical = 8.dp)) {
-        Column(Modifier.fillMaxSize()) {
-            Text("Radio", color = Color(0xFFA0A0B8), fontSize = 10.sp)
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
+    Row(
+        modifier.clip(shape).background(DsPanel2).border(1.dp, Color(0x1AFFFFFF), shape)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Text("Radio", color = DsTextDim, fontSize = 11.sp)
+            Spacer(Modifier.height(2.dp))
+            Text("${station.first} FM", color = Color.White, fontSize = 24.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(station.second, color = DsTextDim, fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x22FFFFFF)),
+                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)
+                        .clickable { if (radioPkg != null) launchPackage(ctx, radioPkg) else onPickRadio() },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (info != null) {
-                        Image(info.second, contentDescription = "Радио", modifier = Modifier.size(32.dp))
-                    } else {
-                        Icon(Icons.Default.Radio, null, tint = Color(0xFF00D4FF), modifier = Modifier.size(30.dp))
-                    }
+                    Icon(Icons.Default.PlayArrow, "Радио", tint = Color(0xFF0A0A18), modifier = Modifier.size(22.dp))
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("${station.first} FM", color = Color.White,
-                        fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(station.second, color = Color(0xFFA0A0B8), fontSize = 10.sp,
-                        maxLines = 2, lineHeight = 11.sp, overflow = TextOverflow.Ellipsis)
-
+                IconButton(
+                    onClick = {
+                        index = (index + 1) % STATIONS.size
+                        prefs.edit().putInt("radio_idx", index).apply()
+                    },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(Icons.Default.SkipNext, "Следующая волна", tint = Color.White, modifier = Modifier.size(26.dp))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 6.dp)) {
-                    IconButton(
-                        onClick = {
-                            index = (index - 1 + STATIONS.size) % STATIONS.size
-                            prefs.edit().putInt("radio_idx", index).apply()
-                        },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(Icons.Default.ChevronLeft, "Предыдущая волна", tint = Color.White,
-                            modifier = Modifier.size(24.dp))
-                    }
-                    IconButton(
-                        onClick = {
-                            index = (index + 1) % STATIONS.size
-                            prefs.edit().putInt("radio_idx", index).apply()
-                        },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(Icons.Default.ChevronRight, "Следующая волна", tint = Color.White,
-                            modifier = Modifier.size(24.dp))
-                    }
+                IconButton(onClick = onPickRadio, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Radio, "Выбрать радио", tint = Color(0xFFD6D4EC), modifier = Modifier.size(24.dp))
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun VerticalEq(modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    val audio = remember { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
-    var amp by remember { mutableStateOf(0f) }
-    var tick by remember { mutableStateOf(0f) }
-    var levels by remember { mutableStateOf(FloatArray(8)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            val snap = runCatching { com.neondrive.player.player.PlayerHolder.spectrum.snapshot() }.getOrNull()
-            val out = FloatArray(8)
-            if (snap != null && snap.isNotEmpty()) {
-                for (i in 0 until 8) {
-                    val lo = i * snap.size / 8
-                    val hi = ((i + 1) * snap.size / 8).coerceAtMost(snap.size)
-                    var m = 0f
-                    for (k in lo until hi) if (snap[k] > m) m = snap[k]
-                    out[i] = m
-                }
-            }
-            var avg = if (out.isEmpty()) 0f else out.average().toFloat()
-            if (avg < 0.02f && audio.isMusicActive) {
-                tick += 1f
-                val t = tick * 0.13f
-                for (i in 0 until 8) {
-                    val w = kotlin.math.abs(kotlin.math.sin(t * (0.6f + i * 0.11f) + i))
-                    out[i] = (0.2f + 0.75f * w).coerceIn(0f, 1f)
-                }
-                avg = out.average().toFloat()
-            }
-            levels = out
-            amp = (amp * 0.35f + avg * 0.55f).coerceIn(0f, 1f)
-            kotlinx.coroutines.delay(50)
-        }
-    }
-    Canvas(modifier) {
-        if (amp < 0.02f) return@Canvas
-        val bars = 8
-        val cells = 10
-        val gap = size.height * 0.03f
-        val unit = (size.height - gap * (cells - 1)) / cells
-        for (i in 0 until bars) {
-            val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
-            val rel = ((live - 0.55f) / 0.45f).coerceIn(0f, 1f)
-            val v = (rel * 0.75f * amp + amp * 0.05f).coerceIn(0f, 1f)
-            val filled = (v * cells + 0.35f).toInt().coerceIn(0, cells)
-            for (c in 0 until filled) {
-                val y = size.height - (c + 1) * (unit + gap)
-                val hue = (c * 34f + i * 8f) % 360f
-                drawRoundRect(
-                    color = Color.hsv(hue, 0.85f, 1f).copy(alpha = (0.45f + 0.55f * (c + 1f) / cells) * amp.coerceAtLeast(0.3f)),
-                    topLeft = Offset(0f, y),
-                    size = Size(size.width, unit),
-                    cornerRadius = CornerRadius(unit / 2.4f, unit / 2.4f)
-                )
-            }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2A6BFF), Color(0xFF6B4BFF), Color(0xFF3A2BB8))))
+                .padding(14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            EqualizerBars(levels = spectrum, modifier = Modifier.fillMaxSize())
         }
     }
 }
@@ -815,26 +976,28 @@ private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "eq")
     val phase by t.animateFloat(
         initialValue = 0f, targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
         label = "phase"
     )
     Canvas(modifier) {
-        val bars = 6
-        val gap = size.width * 0.08f
+        val bars = 7
+        val gap = size.width * 0.06f
         val bw = (size.width - gap * (bars - 1)) / bars
         for (i in 0 until bars) {
-            val live = if (i < levels.size) levels[i].coerceIn(0f, 1f) else 0f
-            val wave = 0.35f + 0.35f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.9f))
-            val v = kotlin.math.max(live, wave).coerceIn(0.08f, 1f)
+            val live = if (levels.isNotEmpty()) {
+                levels[(i * levels.size / bars).coerceIn(0, levels.size - 1)].coerceIn(0f, 1f)
+            } else 0f
+            val wave = 0.25f + 0.45f * abs(sin(phase + i * 0.75f))
+            val v = maxOf(wave, live).coerceIn(0.12f, 1f)
             val bh = size.height * v
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    listOf(Color(0xFF00D4FF), Color(0xFF8A3AFF)),
+                    listOf(Color(0xFF6FE7FF), Color(0xFFC06BFF), Color(0xFFFF5CD6)),
                     startY = size.height - bh, endY = size.height
                 ),
                 topLeft = Offset(i * (bw + gap), size.height - bh),
                 size = Size(bw, bh),
-                cornerRadius = CornerRadius(bw / 2)
+                cornerRadius = CornerRadius(bw / 2f, bw / 2f)
             )
         }
     }
@@ -853,7 +1016,6 @@ private fun DefaultLauncherPrompt() {
         )
     }
     var show by remember { mutableStateOf(!isDefault) }
-
     if (show && !asked) {
         AlertDialog(
             onDismissRequest = { show = false },
@@ -882,47 +1044,6 @@ private fun DefaultLauncherPrompt() {
             dismissButton = {
                 TextButton(onClick = { asked = true; show = false }) { Text("Позже") }
             }
-        )
-    }
-}
-
-@Composable
-private fun CarSilhouette(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val bodyTop = h * 0.22f
-        val bodyBottom = h * 0.80f
-        val pad = w * 0.10f
-        val body = Path().apply {
-            moveTo(pad, bodyBottom)
-            lineTo(pad, bodyTop + h * 0.14f)
-            lineTo(pad + w * 0.10f, bodyTop)
-            lineTo(pad + w * 0.24f, bodyTop - h * 0.06f)
-            lineTo(w - pad - w * 0.24f, bodyTop - h * 0.06f)
-            lineTo(w - pad - w * 0.10f, bodyTop)
-            lineTo(w - pad, bodyTop + h * 0.14f)
-            lineTo(w - pad, bodyBottom)
-            close()
-        }
-        drawPath(body, Brush.verticalGradient(
-            listOf(Color(0xFF23233A), Color(0xFF101020), Color(0xFF06060C)),
-            startY = bodyTop, endY = bodyBottom
-        ))
-        drawLine(Color(0x33FFFFFF), Offset(pad, bodyBottom), Offset(w - pad, bodyBottom), strokeWidth = 2f)
-        val lightY = bodyTop + h * 0.10f
-        drawLine(Color(0x55FF0040), Offset(pad + w * 0.03f, lightY), Offset(w - pad - w * 0.03f, lightY), strokeWidth = 18f)
-        drawRoundRect(
-            Brush.horizontalGradient(listOf(Color(0xFFFF0033), Color(0xFF8A0018), Color(0xFFFF0033))),
-            topLeft = Offset(pad + w * 0.05f, lightY - h * 0.02f),
-            size = Size(w * 0.90f, h * 0.04f),
-            cornerRadius = CornerRadius(h * 0.02f)
-        )
-        drawRoundRect(
-            Color(0xCC0A0A14),
-            topLeft = Offset(w * 0.40f, lightY + h * 0.05f),
-            size = Size(w * 0.20f, h * 0.06f),
-            cornerRadius = CornerRadius(h * 0.008f)
         )
     }
 }

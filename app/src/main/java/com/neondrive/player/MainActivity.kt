@@ -59,7 +59,19 @@ class MainActivity : ComponentActivity() {
                 var speed by remember { mutableStateOf<Int?>(null) }
                 val prefs = remember { context.getSharedPreferences("neon", android.content.Context.MODE_PRIVATE) }
                 var shortcuts by remember {
-                    mutableStateOf(prefs.getString("shortcuts", "")!!.split(",").filter { it.isNotBlank() })
+                    val saved = prefs.getString("shortcuts", null)
+                    val initial = if (saved != null) {
+                        saved.split(",").filter { it.isNotBlank() }
+                    } else {
+                        val defs = listOf(
+                            "ru.yandex.yandexnavi",
+                            "com.google.android.youtube",
+                            "com.android.chrome"
+                        ).filter { pkg -> context.packageManager.getLaunchIntentForPackage(pkg) != null }
+                        prefs.edit().putString("shortcuts", defs.joinToString(",")).apply()
+                        defs
+                    }
+                    mutableStateOf(initial)
                 }
                 var radioPkg by remember { mutableStateOf(prefs.getString("radio_pkg", null)) }
 
@@ -135,6 +147,7 @@ class MainActivity : ComponentActivity() {
                     HomeScreen(
                         state = state,
                         speedKmh = speed,
+                        spectrum = fftLevels,
                         radioPkg = radioPkg,
                         shortcuts = shortcuts,
                         onPlayPause = vm::playPause,
