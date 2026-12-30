@@ -22,7 +22,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -154,6 +154,14 @@ fun HomeScreen(
     var carX by remember { mutableStateOf(prefs.getFloat("car_x", 0f)) }
     var carY by remember { mutableStateOf(prefs.getFloat("car_y", 0f)) }
     var carScale by remember { mutableStateOf(prefs.getFloat("car_scale", 1f).coerceIn(0.45f, 2.2f)) }
+    LaunchedEffect(carX, carY, carScale) {
+        delay(300)
+        prefs.edit()
+            .putFloat("car_x", carX)
+            .putFloat("car_y", carY)
+            .putFloat("car_scale", carScale)
+            .apply()
+    }
     val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
     val liveLimit: Int? = osmLimit ?: navLimit
     var lastLimit by remember { mutableStateOf<Int?>(null) }
@@ -223,8 +231,7 @@ fun HomeScreen(
                                 Modifier.weight(0.31f).fillMaxHeight())
                             CarPanel(speedKmh, now, eqActive, carFile, carX, carY, carScale, limitToShow,
                                 { dx, dy -> carX += dx; carY += dy },
-                                { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
-                                { s -> carScale = s; prefs.edit().putFloat("car_scale", s).apply() },
+                                { s -> carScale = s },
                                 { carPicker.launch("image/*") },
                                 Modifier.weight(0.69f).fillMaxHeight())
                         }
@@ -247,8 +254,7 @@ fun HomeScreen(
                         Modifier.fillMaxWidth().height(270.dp))
                     CarPanel(speedKmh, now, eqActive, carFile, carX, carY, carScale, limitToShow,
                         { dx, dy -> carX += dx; carY += dy },
-                        { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
-                        { s -> carScale = s; prefs.edit().putFloat("car_scale", s).apply() },
+                        { s -> carScale = s },
                         { carPicker.launch("image/*") },
                         Modifier.fillMaxWidth().height(300.dp))
                     AppsCard(radioPkg, shortcuts,
@@ -493,7 +499,6 @@ private fun CarPanel(
     carScale: Float,
     limit: Int?,
     onMoveCar: (Float, Float) -> Unit,
-    onMoveEnd: () -> Unit,
     onScaleCar: (Float) -> Unit,
     onPickCar: () -> Unit,
     modifier: Modifier = Modifier
@@ -504,18 +509,20 @@ private fun CarPanel(
     val carBitmap = remember(carFile) {
         carFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
     }
+    val currentCarScale by rememberUpdatedState(carScale)
     Box(
         modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
             .clip(shape).background(Color(0xFF0C0A22)).border(1.dp, Color(0x22FFFFFF), shape)
             .pointerInput(Unit) { detectTapGestures(onLongPress = { onPickCar() }) }
             .pointerInput(panelW, panelH) {
-                detectDragGestures(
-                    onDragEnd = { onMoveEnd() },
-                    onDrag = { change, drag ->
-                        change.consume()
-                        onMoveCar(drag.x / panelW, drag.y / panelH)
+                var zoomScale = currentCarScale
+                detectTransformGestures { _, pan, zoom, _ ->
+                    if (pan.x != 0f || pan.y != 0f) onMoveCar(pan.x / panelW, pan.y / panelH)
+                    if (zoom != 1f) {
+                        zoomScale = (zoomScale * zoom).coerceIn(0.45f, 2.2f)
+                        onScaleCar(zoomScale)
                     }
-                )
+                }
             }
     ) {
         CarScene(speedKmh, carBitmap, carX, carY, carScale, Modifier.fillMaxSize())
@@ -563,14 +570,6 @@ private fun CarPanel(
                 color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
             )
         }
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            ZoomBtn("+") { onScaleCar((carScale * 1.15f).coerceAtMost(2.2f)) }
-            ZoomBtn("−") { onScaleCar((carScale / 1.15f).coerceAtLeast(0.45f)) }
-        }
         SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 12.dp, top = 112.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 76.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         if (com.neondrive.player.NavState.active) {
@@ -598,18 +597,6 @@ private fun CarPanel(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ZoomBtn(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(38.dp).clip(CircleShape).background(Color(0xCC05060C))
-            .border(1.dp, Color(0x55FFFFFF), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
     }
 }
 
@@ -680,11 +667,7 @@ private fun CarScene(
     carScale: Float,
     modifier: Modifier = Modifier
 ) {
-    val animatedScale by animateFloatAsState(
-        targetValue = carScale,
-        animationSpec = tween(durationMillis = 180),
-        label = "carScale"
-    )
+    val animatedScale = carScale
     var phase by remember { mutableStateOf(0f) }
     val currentSpeed by rememberUpdatedState(speedKmh ?: 0)
     LaunchedEffect(Unit) {
