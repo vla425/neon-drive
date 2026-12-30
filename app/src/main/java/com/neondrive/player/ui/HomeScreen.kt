@@ -219,7 +219,7 @@ fun HomeScreen(
                     SidePanel(now, onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
                         Modifier.width(72.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.weight(0.68f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(0.65f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.31f).fillMaxHeight())
                             CarPanel(speedKmh, now, eqActive, carFile, carX, carY, limitToShow,
@@ -228,7 +228,7 @@ fun HomeScreen(
                                 { carPicker.launch("image/*") },
                                 Modifier.weight(0.69f).fillMaxHeight())
                         }
-                        Row(Modifier.weight(0.32f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.weight(0.35f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppsCard(radioPkg, shortcuts,
                                 onPickRadio = { pickFor = "radio" },
                                 onAdd = { pickFor = "add" },
@@ -321,11 +321,7 @@ private fun SidePanel(
             .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(4) { Box(Modifier.size(3.dp).clip(CircleShape).background(Color(0xFFD6D4EC))) }
-        }
-        Text("4G", color = DsTextDim, fontSize = 9.sp)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
         Box(
             Modifier.size(44.dp).clip(CircleShape)
                 .background(Brush.sweepGradient(listOf(DsViolet, DsCyan, DsMagenta, DsViolet)))
@@ -566,8 +562,6 @@ private fun CarPanel(
         }
         SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 12.dp, top = 112.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 76.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
-        Text("3D", Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 16.dp),
-            color = Color(0xFFB2B0CC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         if (com.neondrive.player.NavState.active) {
             val ang by com.neondrive.player.NavState.angleFlow.collectAsState()
             val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
@@ -838,16 +832,16 @@ private fun AppsCard(
     val ctx = LocalContext.current
     Column(
         modifier.clip(shape).background(DsPanel2).border(1.dp, Color(0x1AFFFFFF), shape)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text("Application", color = DsTextDim, fontSize = 11.sp)
-        Spacer(Modifier.height(2.dp))
-        LazyRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Text("Application", color = DsTextDim, fontSize = 10.sp, lineHeight = 12.sp)
+        Spacer(Modifier.height(1.dp))
+        LazyRow(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             item {
                 val info = remember(radioPkg) { radioPkg?.let { appLabelIcon(ctx, it) } }
                 AppTile(
-                    label = info?.first ?: "Teyes Radio",
+                    label = if (radioPkg == null) "Teyes Radio" else shortLabel(radioPkg, info?.first),
                     bitmap = info?.second,
                     vector = Icons.Default.Radio,
                     placeholder = Brush.linearGradient(listOf(Color(0xFF41E0FF), Color(0xFF7B5CFF))),
@@ -858,7 +852,7 @@ private fun AppsCard(
             items(shortcuts, key = { it }) { pkg ->
                 val info = remember(pkg) { appLabelIcon(ctx, pkg) }
                 AppTile(
-                    label = info?.first ?: prettyName(pkg),
+                    label = shortLabel(pkg, info?.first),
                     bitmap = info?.second,
                     vector = iconForPkg(pkg),
                     placeholder = placeholderForPkg(pkg),
@@ -876,6 +870,13 @@ private fun AppsCard(
             }
         }
     }
+}
+
+private fun shortLabel(pkg: String, fallback: String?): String = when {
+    pkg.contains("yandex", true) -> "Yandex"
+    pkg.contains("youtube", true) -> "Youtube"
+    pkg.contains("chrome", true) -> "Google"
+    else -> fallback ?: prettyName(pkg)
 }
 
 private fun prettyName(pkg: String): String = when {
@@ -910,27 +911,28 @@ private fun AppTile(
     onLongClick: () -> Unit
 ) {
     Column(
-        Modifier.width(68.dp).pointerInput(Unit) {
+        Modifier.width(78.dp).pointerInput(Unit) {
             detectTapGestures(onTap = { onClick() }, onLongPress = { onLongClick() })
         },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         if (bitmap != null) {
-            Image(bitmap, contentDescription = label, modifier = Modifier.size(44.dp))
+            Image(bitmap, contentDescription = label, modifier = Modifier.size(42.dp))
         } else {
-            val tileMod = Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(placeholder).let {
+            val tileMod = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(placeholder).let {
                 if (outlined) it.border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(13.dp)) else it
             }
             Box(tileMod, contentAlignment = Alignment.Center) {
                 Icon(vector, contentDescription = label,
                     tint = if (outlined) Color(0xFFD6D4EC) else Color.White,
-                    modifier = Modifier.size(if (outlined) 22.dp else 25.dp))
+                    modifier = Modifier.size(if (outlined) 21.dp else 24.dp))
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Color(0xFFB8B6D0), fontSize = 10.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = Color(0xFFB8B6D0), fontSize = 10.sp, lineHeight = 12.sp,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
