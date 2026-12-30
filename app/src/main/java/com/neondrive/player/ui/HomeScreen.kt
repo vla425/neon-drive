@@ -1244,6 +1244,30 @@ private fun RadioCard(
 }
 
 @Composable
+private fun RadioCtrlButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    size: Dp = 44.dp,
+    iconSize: Dp = 26.dp,
+    active: Boolean = false
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        Modifier.size(size).clip(shape)
+            .background(
+                if (active) Brush.linearGradient(listOf(Color(0xFF00D8FF), Color(0xFF7B3BFF)))
+                else Brush.linearGradient(listOf(Color(0x2AFFFFFF), Color(0x14FFFFFF)))
+            )
+            .border(1.dp, if (active) Color(0x6600D8FF) else Color(0x33FFFFFF), shape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
 private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
     val t = rememberInfiniteTransition(label = "eq")
     val phase by t.animateFloat(
