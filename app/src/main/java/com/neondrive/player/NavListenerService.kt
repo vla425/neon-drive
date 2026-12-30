@@ -132,7 +132,7 @@ class NavListenerService : NotificationListenerService() {
         NavState.hint.value = navHint
         NavState.street.value = street
         val lim = limitOf(all)
-        if (lim != null) NavState.limit.value = lim
+        NavState.limit.value = lim
         activeKeys.add(keyOf(sbn))
         NavState.active = true
         NavState.updated = System.currentTimeMillis()
@@ -395,11 +395,16 @@ private fun distanceOf(all: String): String? {
     return best.value.replace(Regex("""\s+"""), " ").trim()
 }
 
-private fun limitOf(all: String): Int? =
-    Regex("(?:ограничение|лимит|знак)\\D{0,12}(\\d{2,3})", RegexOption.IGNORE_CASE)
-        .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()
-        ?: Regex("""(?<!\d)(?:20|30|40|50|60|70|80|90|100|110|120|130|140)(?!\s*(?:м|км|мин|m|km))""", RegexOption.IGNORE_CASE)
-            .find(all)?.value?.toIntOrNull()
+private fun limitOf(all: String): Int? {
+    fun plausible(v: Int?): Int? = v?.takeIf { it in 20..140 && it % 10 == 0 }
+    Regex("(?:ограничение|лимит|знак|скорость)\\D{0,12}(\\d{2,3})", RegexOption.IGNORE_CASE)
+        .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { plausible(it) }?.let { return it }
+    Regex("""(?<!\d)(20|30|40|50|60|70|80|90|100|110|120|130|140)\s*(?:км/ч|км/час|km/h|kph)""", RegexOption.IGNORE_CASE)
+        .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { plausible(it) }?.let { return it }
+    // Отдельный бейдж ограничения в уведомлении навигатора: кратно 10, не часть времени/адреса/расстояния.
+    return Regex("""(?<![\d:./,-])(20|30|40|50|60|70|80|90|100|110|120|130|140)(?![\d:.,/-]|\s*(?:м|км|мин|m|km|ч))""", RegexOption.IGNORE_CASE)
+        .findAll(all).mapNotNull { plausible(it.groupValues[1].toIntOrNull()) }.firstOrNull()
+}
 
 private fun directionOf(all: String): String? {
     val lower = all.lowercase()
