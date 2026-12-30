@@ -501,20 +501,20 @@ private fun MusicCard(
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(sideBtn),
-                        contentPadding = PaddingValues(0.dp)) {
+                    Box(Modifier.size(sideBtn).clip(CircleShape).clickable(onClick = onPrevious),
+                        contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.SkipPrevious, "Предыдущий", tint = Color.White,
                             modifier = Modifier.size(sideIcon))
                     }
                     Spacer(Modifier.width(gap))
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(playBtn),
-                        contentPadding = PaddingValues(0.dp)) {
+                    Box(Modifier.size(playBtn).clip(CircleShape).clickable(onClick = onPlayPause),
+                        contentAlignment = Alignment.Center) {
                         Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             "Играть", tint = Color.White, modifier = Modifier.size(playIcon))
                     }
                     Spacer(Modifier.width(gap))
-                    IconButton(onClick = onNext, modifier = Modifier.size(sideBtn),
-                        contentPadding = PaddingValues(0.dp)) {
+                    Box(Modifier.size(sideBtn).clip(CircleShape).clickable(onClick = onNext),
+                        contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.SkipNext, "Следующий", tint = Color.White,
                             modifier = Modifier.size(sideIcon))
                     }
