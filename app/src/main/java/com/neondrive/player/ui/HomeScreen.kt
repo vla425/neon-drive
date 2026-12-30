@@ -631,22 +631,25 @@ private fun CarPanel(
                             .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
                 NavArrow(ang)
-                if (!navHint.isNullOrBlank()) {
-                    Text(navHint, color = Color.White, fontSize = 13.sp, lineHeight = 14.sp,
+                val hintText = navHint.orEmpty()
+                if (hintText.isNotBlank()) {
+                    Text(hintText, color = Color.White, fontSize = 13.sp, lineHeight = 14.sp,
                         fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 2.dp)
                             .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp))
                 }
-                if (!dst.isNullOrBlank()) {
-                    Text(dst, color = Color(0xFF00E5FF), fontSize = 19.sp, lineHeight = 19.sp,
+                val dstText = dst.orEmpty()
+                if (dstText.isNotBlank()) {
+                    Text(dstText, color = Color(0xFF00E5FF), fontSize = 19.sp, lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 2.dp)
                             .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp))
                 }
-                if (!st.isNullOrBlank()) {
-                    Text(st, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp,
+                val streetText = st.orEmpty()
+                if (streetText.isNotBlank()) {
+                    Text(streetText, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 2.dp).widthIn(max = 220.dp))
                 }
