@@ -1429,7 +1429,8 @@ private fun RadioCard(
                         1.dp,
                         if (current) Color(0xCC00D8FF) else Color(0x33FFFFFF),
                         RoundedCornerShape(14.dp)
-                    )
+                    ),
+                contentAlignment = Alignment.Center
             ) {
                 val iconFile = remember(st.logoUrl, iconVersion) {
                     File(ctx.filesDir, "radio_icons/${st.freq}.png").takeIf { it.exists() }
@@ -1439,6 +1440,12 @@ private fun RadioCard(
                     contentDescription = st.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
+                )
+                Icon(
+                    imageVector = Icons.Default.Radio,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp).align(Alignment.Center)
                 )
             }
         }
