@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -630,7 +631,19 @@ private fun CarPanel(
                         modifier = Modifier.background(Color(0xCCB00020), RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
-                NavArrow(ang)
+                val navIcon by com.neondrive.player.NavState.icon.collectAsState()
+                val iconBitmap = remember(navIcon) { navIcon?.asImageBitmap() }
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap,
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(Color(0xFF00D8FF)),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(58.dp)
+                    )
+                } else {
+                    NavArrow(ang)
+                }
                 val hintText = navHint.orEmpty()
                 if (hintText.isNotBlank()) {
                     Text(hintText, color = Color.White, fontSize = 13.sp, lineHeight = 14.sp,

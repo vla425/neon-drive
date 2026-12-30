@@ -2,9 +2,23 @@ package com.neondrive.player
 
 import android.app.Notification
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.RemoteViews
+import android.widget.TextView
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 object NavState {
     val maneuver = MutableStateFlow<String?>(null)
@@ -12,6 +26,7 @@ object NavState {
     val street = MutableStateFlow<String?>(null)
     val distance = MutableStateFlow<String?>(null)
     val limit = MutableStateFlow<Int?>(null)
+    val icon = MutableStateFlow<Bitmap?>(null)
     val activeFlow = MutableStateFlow(false)
     var active: Boolean
         get() = activeFlow.value
@@ -24,6 +39,23 @@ object NavState {
         set(v) { angleFlow.value = v }
     @Volatile var raw: String = ""
 }
+
+private data class UiCapture(val text: String, val iconWords: String, val icon: Bitmap?)
+
+private data class IconStats(
+    val transparent: Float,
+    val coverage: Float,
+    val saturation: Float,
+    val aspect: Float,
+    val w: Int,
+    val h: Int
+)
+
+private class IconCandidate(
+    val bitmap: Bitmap,
+    val stats: IconStats,
+    val source: String
+)
 
 class NavListenerService : NotificationListenerService() {
 
@@ -55,10 +87,11 @@ class NavListenerService : NotificationListenerService() {
         val pkgCtx = try {
             createPackageContext(sbn.packageName, Context.CONTEXT_IGNORE_SECURITY)
         } catch (e: Exception) {
-            this
+            null
         }
-        val remote = remoteTextOf(pkgCtx, n)
-        val icons = iconResourceNames(pkgCtx, n)
+        val ui = if (pkgCtx != null) captureUi(pkgCtx, n) else UiCapture("", "", null)
+        val remote = ui.text
+        val icons = ui.iconWords
         val extraText = extrasTextOf(n)
         val extraBody = cleanNav(listOf(sub, info, summary, big, remote).filter { it.isNotBlank() }.joinToString(" "))
         val all = cleanNav(listOf(title, text, sub, info, summary, big, remote, icons, extraText).filter { it.isNotBlank() }.joinToString(" "))
@@ -71,12 +104,13 @@ class NavListenerService : NotificationListenerService() {
         val street = extractStreet(all, fallbackSources)
 
         val looksLikeNav = n.category == Notification.CATEGORY_NAVIGATION || sbn.isOngoing ||
-            dir != null || navHint != null || street != null
+            dir != null || navHint != null || street != null || ui.icon != null
         if (!looksLikeNav) return
-        if (dist == null && dir == null && navHint == null && street == null) return
+        if (dist == null && dir == null && navHint == null && street == null && ui.icon == null) return
 
         NavState.raw = all
         NavState.distance.value = dist
+        if (ui.icon != null) NavState.icon.value = ui.icon
         if (dir != null) {
             NavState.maneuver.value = dir
             NavState.angle = when (dir) {
@@ -131,11 +165,217 @@ class NavListenerService : NotificationListenerService() {
         NavState.street.value = null
         NavState.distance.value = null
         NavState.limit.value = null
+        NavState.icon.value = null
         NavState.arrow = ""
         NavState.raw = ""
     }
 
     private fun keyOf(sbn: StatusBarNotification): String = sbn.key ?: (sbn.packageName + ":" + sbn.id)
+}
+
+private fun renderDrawable(d: Drawable?, maxDim: Int = 144): Bitmap? {
+    if (d == null) return null
+    val iw = d.intrinsicWidth
+    val ih = d.intrinsicHeight
+    val w = if (iw > 0) iw else 64
+    val h = if (ih > 0) ih else 64
+    if (w <= 0 || h <= 0) return null
+    val scale = min(1f, maxDim.toFloat() / max(w, h).toFloat())
+    val bw = max(1, (w * scale + 0.5f).toInt())
+    val bh = max(1, (h * scale + 0.5f).toInt())
+    return try {
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        d.setBounds(0, 0, bw, bh)
+        d.draw(canvas)
+        bmp
+    } catch (e: Exception) {
+        null
+    }
+}
+
+private fun analyzeIcon(bmp: Bitmap): IconStats? {
+    val w = bmp.width
+    val h = bmp.height
+    if (w < 12 || h < 12) return null
+    val step = max(1, min(w, h) / 96)
+    var samples = 0
+    var opaque = 0
+    var satSum = 0f
+    var y = 0
+    while (y < h) {
+        var x = 0
+        while (x < w) {
+            val p = bmp.getPixel(x, y)
+            samples++
+            val a = Color.alpha(p)
+            if (a > 40) {
+                opaque++
+                val r = Color.red(p)
+                val g = Color.green(p)
+                val b = Color.blue(p)
+                val mx = max(r, max(g, b))
+                val mn = min(r, min(g, b))
+                if (mx > 0) satSum += (mx - mn).toFloat() / mx.toFloat()
+            }
+            x += step
+        }
+        y += step
+    }
+    if (samples == 0 || opaque == 0) return null
+    val coverage = opaque.toFloat() / samples.toFloat()
+    val saturation = satSum / opaque.toFloat()
+    return IconStats(1f - coverage, coverage, saturation, w.toFloat() / h.toFloat(), w, h)
+}
+
+private fun IconStats.maneuverScore(): Float {
+    if (transparent < 0.30f) return -1f
+    if (coverage < 0.04f || coverage > 0.55f) return -1f
+    if (saturation > 0.24f) return -1f
+    if (w < 20 || h < 20) return -1f
+    if (aspect < 0.5f || aspect > 2.2f) return -1f
+    var score = min(w, h).toFloat()
+    score -= abs(aspect - 1f) * 20f
+    if (coverage in 0.10f..0.42f) score += 30f
+    return score
+}
+
+private fun sourceBoost(source: String): Float {
+    val l = source.lowercase()
+    val keys = listOf(
+        "maneuver", "turn", "arrow", "direction", "left", "right", "uturn", "u turn",
+        "round", "next", "nav", "route", "поворот", "направлен", "стрел", "указател",
+        "маршрут", "маневр"
+    )
+    return if (keys.any { l.contains(it) }) 400f else 0f
+}
+
+private fun idName(ctx: Context, id: Int): String {
+    if (id == 0 || id == View.NO_ID) return ""
+    return try {
+        ctx.resources.getResourceEntryName(id)
+    } catch (e: Exception) {
+        ""
+    }
+}
+
+private fun captureUi(ctx: Context, n: Notification): UiCapture {
+    val texts = ArrayList<String>()
+    val iconWords = StringBuilder()
+    val candidates = ArrayList<IconCandidate>()
+
+    fun addCandidate(bmp: Bitmap?, source: String) {
+        if (bmp == null || bmp.isRecycled) return
+        val stats = analyzeIcon(bmp) ?: return
+        candidates.add(IconCandidate(bmp, stats, source))
+    }
+
+    fun scanActions(rv: RemoteViews) {
+        val actions = try {
+            val f = RemoteViews::class.java.getDeclaredField("mActions")
+            f.isAccessible = true
+            f.get(rv) as? List<*> ?: emptyList<Any?>()
+        } catch (e: Throwable) {
+            emptyList<Any?>()
+        }
+        fun handleValue(v: Any?, depth: Int, method: String) {
+            if (v == null || depth > 3) return
+            when (v) {
+                is CharSequence -> {
+                    val s = v.toString()
+                    if (s.isNotBlank()) {
+                        texts.add(s)
+                        if (method.contains("Image", true) || method.contains("ContentDescription", true)) {
+                            iconWords.append(' ').append(s)
+                        }
+                    }
+                }
+                is Int -> {
+                    val name = idName(ctx, v)
+                    if (name.isNotBlank()) iconWords.append(' ').append(name.replace('_', ' '))
+                }
+                is Bitmap -> addCandidate(v, "action:" + method)
+                is Icon -> {
+                    try {
+                        addCandidate(renderDrawable(v.loadDrawable(ctx)), "actionIcon:" + method)
+                    } catch (e: Exception) {
+                    }
+                }
+                is Drawable -> addCandidate(renderDrawable(v), "actionDrawable:" + method)
+                is Array<*> -> for (e in v) handleValue(e, depth + 1, method)
+                is List<*> -> for (e in v) handleValue(e, depth + 1, method)
+                else -> {}
+            }
+        }
+        for (a in actions) {
+            if (a == null) continue
+            val cls = a.javaClass
+            var method = ""
+            try {
+                val mf = cls.getDeclaredField("methodName")
+                mf.isAccessible = true
+                method = mf.get(a) as? String ?: ""
+            } catch (e: Throwable) {
+            }
+            val seenFields = HashSet<String>()
+            var c: Class<*>? = cls
+            while (c != null && c != Any::class.java) {
+                for (f in c.declaredFields) {
+                    if (!seenFields.add(f.name)) continue
+                    if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                    if (f.name == "methodName" || f.name == "mActions") continue
+                    try {
+                        f.isAccessible = true
+                        handleValue(f.get(a), 0, method)
+                    } catch (e: Throwable) {
+                    }
+                }
+                c = c.superclass
+            }
+        }
+    }
+
+    for (views in listOfNotNull(n.bigContentView, n.contentView)) {
+        scanActions(views)
+        try {
+            val parent = FrameLayout(ctx)
+            val root = views.apply(ctx, parent)
+            fun walk(v: View?) {
+                if (v == null) return
+                val desc = v.contentDescription?.toString().orEmpty()
+                if (desc.isNotBlank()) texts.add(desc)
+                when (v) {
+                    is TextView -> {
+                        val t = v.text?.toString().orEmpty()
+                        if (t.isNotBlank()) texts.add(t)
+                    }
+                    is ImageView -> {
+                        val src = (desc + " " + idName(ctx, v.id)).trim()
+                        addCandidate(renderDrawable(v.drawable), src)
+                    }
+                    else -> {}
+                }
+                if (v is ViewGroup) {
+                    for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                }
+            }
+            walk(root)
+        } catch (e: Throwable) {
+        }
+    }
+
+    try {
+        addCandidate(renderDrawable(n.getLargeIcon()?.loadDrawable(ctx)), "largeIcon")
+    } catch (e: Throwable) {
+    }
+
+    val chosen = candidates
+        .filter { it.stats.maneuverScore() > 0f }
+        .maxByOrNull { it.stats.maneuverScore() + sourceBoost(it.source) }
+
+    val textOut = cleanNav(texts.joinToString(" "))
+    val wordsOut = cleanNav(iconWords.toString())
+    return UiCapture(textOut, wordsOut, chosen?.bitmap)
 }
 
 private val DISTANCE_REGEX = Regex(
