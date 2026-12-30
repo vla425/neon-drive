@@ -559,19 +559,35 @@ private fun CarPanel(
         }
         run {
             val clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-            Text(
-                clockText,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp),
-                color = Color.Black, fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                style = androidx.compose.ui.text.TextStyle(
-                    drawStyle = Stroke(width = 11f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val ru = Locale.forLanguageTag("ru-RU")
+            val dow = SimpleDateFormat("EEE", ru).format(now).replaceFirstChar { it.uppercase() }
+            val month = SimpleDateFormat("MMMM", ru).format(now).replaceFirstChar { it.uppercase() }
+            val year = SimpleDateFormat("yyyy", ru).format(now)
+            Column(
+                Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Box {
+                    Text(
+                        clockText,
+                        color = Color.Black, fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                        style = androidx.compose.ui.text.TextStyle(
+                            drawStyle = Stroke(width = 11f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                        )
+                    )
+                    Text(
+                        clockText,
+                        color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    "$dow · $month $year",
+                    color = Color(0xFFE0DBFF),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 15.sp
                 )
-            )
-            Text(
-                clockText,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp),
-                color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
-            )
+            }
         }
         SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 12.dp, top = 112.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 76.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
