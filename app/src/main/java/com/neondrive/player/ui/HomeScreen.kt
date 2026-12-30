@@ -240,23 +240,20 @@ fun HomeScreen(
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SidePanel(now, onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
                         Modifier.width(72.dp).fillMaxHeight())
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.weight(0.65f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
-                                Modifier.weight(0.31f).fillMaxHeight())
+                    Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
+                            Modifier.weight(0.31f).fillMaxHeight())
+                        Column(Modifier.weight(0.69f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess,
                                 { dx, dy -> carX += dx; carY += dy },
                                 { s -> carScale = s },
                                 { carPicker.launch("image/*") },
-                                Modifier.weight(0.69f).fillMaxHeight())
-                        }
-                        Row(Modifier.weight(0.35f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Modifier.weight(0.65f).fillMaxWidth())
                             AppsCard(radioPkg, shortcuts,
                                 onPickRadio = { pickFor = "radio" },
                                 onAdd = { pickFor = "add" },
                                 onRemove = { removeTarget = it },
-                                modifier = Modifier.weight(0.58f).fillMaxHeight())
-                            RadioCard(modifier = Modifier.weight(0.42f).fillMaxHeight())
+                                modifier = Modifier.weight(0.35f).fillMaxWidth())
                         }
                     }
                 }
@@ -275,7 +272,6 @@ fun HomeScreen(
                         onAdd = { pickFor = "add" },
                         onRemove = { removeTarget = it },
                         modifier = Modifier.fillMaxWidth().height(112.dp))
-                    RadioCard(modifier = Modifier.fillMaxWidth().height(150.dp))
                     SideRow(onSettings, { showAllApps = true }, onNavigate, onOpenPlayer)
                 }
             }
@@ -480,20 +476,23 @@ private fun MusicCard(
                     Box(Modifier.fillMaxWidth(progress).fillMaxHeight()
                         .background(Brush.horizontalGradient(listOf(DsCyan, Color(0xFF7B3BFF)))))
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(46.dp)) {
-                        Icon(Icons.Default.SkipPrevious, "Предыдущий", tint = Color.White, modifier = Modifier.size(32.dp))
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(68.dp)) {
+                        Icon(Icons.Default.SkipPrevious, "Предыдущий", tint = Color.White, modifier = Modifier.size(44.dp))
                     }
-                    IconButton(onClick = onPlayPause, modifier = Modifier.size(52.dp)) {
+                    Spacer(Modifier.width(20.dp))
+                    IconButton(onClick = onPlayPause, modifier = Modifier.size(82.dp)) {
                         Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            "Играть", tint = Color.White, modifier = Modifier.size(38.dp))
+                            "Играть", tint = Color.White, modifier = Modifier.size(54.dp))
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(46.dp)) {
-                        Icon(Icons.Default.SkipNext, "Следующий", tint = Color.White, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.width(20.dp))
+                    IconButton(onClick = onNext, modifier = Modifier.size(68.dp)) {
+                        Icon(Icons.Default.SkipNext, "Следующий", tint = Color.White, modifier = Modifier.size(44.dp))
                     }
                 }
+                Spacer(Modifier.weight(1f))
             }
         }
     }
