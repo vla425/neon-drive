@@ -9,6 +9,9 @@ data class SpeedCam(val lat: Double, val lon: Double, val type: String, val spee
 
 object SpeedCams {
     val alert = MutableStateFlow<String?>(null)
+    val limit = MutableStateFlow<Int?>(null)
+    val distance = MutableStateFlow<Int?>(null)
+    val name = MutableStateFlow<String?>(null)
     private var cams: List<SpeedCam> = emptyList()
 
     fun load(ctx: Context) {
@@ -30,7 +33,7 @@ object SpeedCams {
     }
 
     fun onLocation(lat: Double, lon: Double) {
-        if (cams.isEmpty()) return
+        if (cams.isEmpty()) { clear(); return }
         var best: SpeedCam? = null
         var bestD = Double.MAX_VALUE
         for (c in cams) {
@@ -38,10 +41,23 @@ object SpeedCams {
             if (d < bestD) { bestD = d; best = c }
         }
         val c = best
-        alert.value = if (c != null && bestD < 700.0) {
+        if (c != null && bestD < 700.0) {
+            val d = bestD.roundToInt()
             val t = if (c.speed > 0) "${c.type} ${c.speed}" else c.type
-            "$t · ${bestD.roundToInt()} м"
-        } else null
+            alert.value = "$t · $d м"
+            limit.value = if (c.speed > 0) c.speed else null
+            distance.value = d
+            name.value = c.type
+        } else {
+            clear()
+        }
+    }
+
+    private fun clear() {
+        alert.value = null
+        limit.value = null
+        distance.value = null
+        name.value = null
     }
 
     private fun dist(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

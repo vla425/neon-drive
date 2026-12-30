@@ -169,12 +169,14 @@ fun HomeScreen(
             .apply()
     }
     val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
+    val camLimit by com.neondrive.player.SpeedCams.limit.collectAsState()
+    val camDistance by com.neondrive.player.SpeedCams.distance.collectAsState()
     val liveLimit: Int? = osmLimit ?: navLimit
     var lastLimit by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(liveLimit) {
         if (liveLimit != null && liveLimit in 5..180) lastLimit = liveLimit
     }
-    val limitToShow: Int? = liveLimit ?: lastLimit ?: 60
+    val limitToShow: Int? = camLimit ?: liveLimit ?: lastLimit ?: 60
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
@@ -237,7 +239,7 @@ fun HomeScreen(
                         Row(Modifier.weight(0.65f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.31f).fillMaxHeight())
-                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, navAccess,
+                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess,
                                 { dx, dy -> carX += dx; carY += dy },
                                 { s -> carScale = s },
                                 { carPicker.launch("image/*") },
@@ -260,7 +262,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, navAccess,
+                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess,
                         { dx, dy -> carX += dx; carY += dy },
                         { s -> carScale = s },
                         { carPicker.launch("image/*") },
@@ -507,6 +509,7 @@ private fun CarPanel(
     carY: Float,
     carScale: Float,
     limit: Int?,
+    camDistance: Int?,
     navAccess: Boolean,
     onMoveCar: (Float, Float) -> Unit,
     onScaleCar: (Float) -> Unit,
@@ -559,8 +562,23 @@ private fun CarPanel(
                         .border(4.dp, Color(0xFFE53935), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(limit.toString(), color = if (over) Color.White else Color(0xFF101018),
-                        fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Text(limit.toString(), color = if (over) Color.White else Color(0xFF101018),
+                            fontSize = if (camDistance != null) 19.sp else 23.sp,
+                            lineHeight = if (camDistance != null) 19.sp else 23.sp,
+                            fontWeight = FontWeight.Bold)
+                        if (camDistance != null) {
+                            Text("камера",
+                                color = if (over) Color.White else Color(0xFFB00020),
+                                fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, textAlign = TextAlign.Center)
+                            Text("$camDistance м",
+                                color = if (over) Color.White else Color(0xFF101018),
+                                fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, textAlign = TextAlign.Center)
+                        }
+                    }
                 }
             }
         }
@@ -568,31 +586,33 @@ private fun CarPanel(
             val clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
             val ru = Locale.forLanguageTag("ru-RU")
             val dow = SimpleDateFormat("EEE", ru).format(now).replaceFirstChar { it.uppercase() }
-            val month = SimpleDateFormat("MMMM", ru).format(now).replaceFirstChar { it.uppercase() }
+            val day = SimpleDateFormat("d", ru).format(now)
+            val month = SimpleDateFormat("MMM", ru).format(now).replace(".", "")
             val year = SimpleDateFormat("yyyy", ru).format(now)
             Column(
-                Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp),
+                Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 20.dp),
                 horizontalAlignment = Alignment.End
             ) {
                 Box {
                     Text(
                         clockText,
-                        color = Color.Black, fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                        color = Color.Black, fontSize = 30.sp, fontWeight = FontWeight.Bold,
                         style = androidx.compose.ui.text.TextStyle(
-                            drawStyle = Stroke(width = 11f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                            drawStyle = Stroke(width = 9f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
                         )
                     )
                     Text(
                         clockText,
-                        color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
+                        color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold
                     )
                 }
                 Text(
-                    "$dow · $month $year",
+                    "$dow · $day $month $year",
                     color = Color(0xFFE0DBFF),
-                    fontSize = 13.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    lineHeight = 15.sp
+                    lineHeight = 12.sp,
+                    maxLines = 1
                 )
             }
         }
@@ -625,12 +645,6 @@ private fun CarPanel(
             val navHint by com.neondrive.player.NavState.hint.collectAsState()
             Column(Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                val camAlert by com.neondrive.player.SpeedCams.alert.collectAsState()
-                if (camAlert != null) {
-                    Text(camAlert!!, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(Color(0xCCB00020), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp))
-                }
                 val navIcon by com.neondrive.player.NavState.icon.collectAsState()
                 val iconBitmap = remember(navIcon) { navIcon?.asImageBitmap() }
                 if (iconBitmap != null) {
@@ -662,9 +676,14 @@ private fun CarPanel(
                 }
                 val streetText = st.orEmpty()
                 if (streetText.isNotBlank()) {
-                    Text(streetText, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp,
+                    Text(streetText, color = Color.White, fontSize = 14.sp, lineHeight = 16.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 2.dp).widthIn(max = 220.dp))
+                        modifier = Modifier.padding(top = 3.dp).widthIn(max = 240.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xEE05060C))
+                            .border(1.dp, Color(0x6600D8FF), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
         }
