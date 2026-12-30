@@ -134,19 +134,24 @@ fun HomeScreen(
         }
     }
     val eqActive = state.isPlaying || radioActive
+    var navAccess by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        val nm = context.getSystemService(android.app.NotificationManager::class.java)
-        val enabled = nm?.isNotificationListenerAccessGranted(
-            android.content.ComponentName(context, com.neondrive.player.NavListenerService::class.java)
-        ) ?: false
-        if (!enabled && !prefs.getBoolean("asked_nav_access", false)) {
-            prefs.edit().putBoolean("asked_nav_access", true).apply()
-            runCatching {
-                context.startActivity(
-                    Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+        while (true) {
+            val nm = context.getSystemService(android.app.NotificationManager::class.java)
+            val enabled = nm?.isNotificationListenerAccessGranted(
+                android.content.ComponentName(context, com.neondrive.player.NavListenerService::class.java)
+            ) ?: false
+            navAccess = enabled
+            if (!enabled && !prefs.getBoolean("asked_nav_access", false)) {
+                prefs.edit().putBoolean("asked_nav_access", true).apply()
+                runCatching {
+                    context.startActivity(
+                        Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
             }
+            delay(1500)
         }
     }
     val navDist by com.neondrive.player.NavState.distance.collectAsState()
@@ -231,7 +236,7 @@ fun HomeScreen(
                         Row(Modifier.weight(0.65f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.31f).fillMaxHeight())
-                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow,
+                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, navAccess,
                                 { dx, dy -> carX += dx; carY += dy },
                                 { s -> carScale = s },
                                 { carPicker.launch("image/*") },
@@ -254,7 +259,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow,
+                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, navAccess,
                         { dx, dy -> carX += dx; carY += dy },
                         { s -> carScale = s },
                         { carPicker.launch("image/*") },
@@ -501,6 +506,7 @@ private fun CarPanel(
     carY: Float,
     carScale: Float,
     limit: Int?,
+    navAccess: Boolean,
     onMoveCar: (Float, Float) -> Unit,
     onScaleCar: (Float) -> Unit,
     onPickCar: () -> Unit,
@@ -591,10 +597,31 @@ private fun CarPanel(
         }
         SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 12.dp, top = 112.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 76.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
-        if (com.neondrive.player.NavState.active) {
+        val navActive by com.neondrive.player.NavState.activeFlow.collectAsState()
+        if (!navAccess && !navActive) {
+            val ctx = LocalContext.current
+            Text(
+                "Включите доступ к уведомлениям для навигации",
+                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xCCB00020))
+                    .clickable {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
+        if (navActive) {
             val ang by com.neondrive.player.NavState.angleFlow.collectAsState()
-            val dst = com.neondrive.player.NavState.distance.collectAsState().value ?: ""
-            val st = com.neondrive.player.NavState.street.collectAsState().value
+            val dst by com.neondrive.player.NavState.distance.collectAsState()
+            val st by com.neondrive.player.NavState.street.collectAsState()
+            val navHint by com.neondrive.player.NavState.hint.collectAsState()
             Column(Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 val camAlert by com.neondrive.player.SpeedCams.alert.collectAsState()
@@ -604,15 +631,24 @@ private fun CarPanel(
                             .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
                 NavArrow(ang)
-                if (dst.isNotBlank()) {
+                if (!navHint.isNullOrBlank()) {
+                    Text(navHint, color = Color.White, fontSize = 13.sp, lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 2.dp)
+                            .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+                if (!dst.isNullOrBlank()) {
                     Text(dst, color = Color(0xFF00E5FF), fontSize = 19.sp, lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(Color(0xCC05060C), RoundedCornerShape(8.dp))
+                        modifier = Modifier.padding(top = 2.dp)
+                            .background(Color(0xCC05060C), RoundedCornerShape(8.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp))
-                    if (!st.isNullOrBlank()) {
-                        Text(st, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
-                    }
+                }
+                if (!st.isNullOrBlank()) {
+                    Text(st, color = Color(0xFFB9B4D0), fontSize = 13.sp, lineHeight = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 2.dp).widthIn(max = 220.dp))
                 }
             }
         }
