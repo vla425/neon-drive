@@ -18,17 +18,27 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        buildConfigField("String", "MAPKIT_KEY", "\"${project.findProperty("MAPKIT_KEY") ?: ""}\"")
         applicationId = "com.neondrive.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 210
-        versionName = "14.96"
+        versionCode = 211
+        versionName = "14.97"
+        // Магнитолы почти всегда ARM; x86/x86_64 библиотеки им не нужны.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     buildTypes {
+        // CI собирает и подписывает debug-вариант, поэтому оптимизацию (R8) включаем и для него:
+        // на слабой магнитоле важен маленький dex/APK и быстрая загрузка.
+        debug {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -44,7 +54,6 @@ android {
 }
 
 dependencies {
-    implementation("org.maplibre.gl:android-sdk:11.5.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.ui:ui")

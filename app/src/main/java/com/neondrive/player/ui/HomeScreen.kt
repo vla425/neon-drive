@@ -532,6 +532,17 @@ private fun MusicCard(
     }
 }
 
+private fun decodeCarBitmapSampled(path: String, maxDim: Int): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    val w = bounds.outWidth.coerceAtLeast(1)
+    val h = bounds.outHeight.coerceAtLeast(1)
+    while (maxOf(w / sample, h / sample) > maxDim) sample *= 2
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+}.getOrNull()
+
 private fun ensureOverspeedBeep(ctx: Context): File? {
     val file = File(ctx.cacheDir, "overspeed_beep_v1.wav")
     if (file.exists() && file.length() > 2000) return file
@@ -649,7 +660,9 @@ private fun CarPanel(
         }
     }
     val carBitmap = remember(carFile, carRevision) {
-        carFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
+        // Фото машины может быть с телефона (тысячи пикселей) — декодируем с даунсемплингом,
+        // чтобы не занимать десятки МБ в куче слабой магнитолы.
+        carFile?.let { decodeCarBitmapSampled(it.absolutePath, 1280) }
     }
     val currentCarScale by rememberUpdatedState(carScale)
     Box(
@@ -944,7 +957,10 @@ private fun CarScene(
     val animatedScale = carScale
     var phase by remember { mutableStateOf(0f) }
     val currentSpeed by rememberUpdatedState(speedKmh ?: 0)
-    LaunchedEffect(Unit) {
+    // Кадровый цикл живёт только во время движения: на стоянке не будим GPU/CPU лишними кадрами.
+    val moving = (speedKmh ?: 0) >= 2
+    LaunchedEffect(moving) {
+        if (!moving) return@LaunchedEffect
         var last = 0L
         while (true) {
             androidx.compose.runtime.withFrameNanos { now ->
@@ -952,22 +968,22 @@ private fun CarScene(
                     val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
                     // Дорога едет только когда машина реально движется (>= 2 км/ч)
                     // и тем быстрее, чем выше скорость; на месте — полностью стоит.
-                    val v = if (currentSpeed >= 2) currentSpeed else 0
-                    if (v > 0) {
-                        phase += dt * (v / 12f).coerceIn(0.35f, 7f)
-                        if (phase > 10000f) phase -= 1000f
-                    }
+                    val v = currentSpeed
+                    phase += dt * (v / 12f).coerceIn(0.35f, 7f)
+                    if (phase > 10000f) phase -= 1000f
                 }
                 last = now
             }
         }
     }
     val eqTransition = rememberInfiniteTransition(label = "sideEq")
-    val eqPhase by eqTransition.animateFloat(
+    val eqPhaseAnim by eqTransition.animateFloat(
         initialValue = 0f, targetValue = 6.283f,
         animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
         label = "sideEqPhase"
     )
+    // Когда эквалайзер не активен, не читаем анимированное состояние — Canvas не перерисовывается вхолостую.
+    val eqPhase = if (eqActive) eqPhaseAnim else 0f
     var sideLevels by remember { mutableStateOf(FloatArray(6)) }
     LaunchedEffect(eqActive) {
         if (!eqActive) {
