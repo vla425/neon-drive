@@ -1451,7 +1451,7 @@ private fun RadioCard(
                         model = iconFile ?: st.logoUrl,
                         contentDescription = st.name,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(5.dp)
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
                 Spacer(Modifier.height(3.dp))
