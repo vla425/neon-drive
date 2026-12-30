@@ -517,6 +517,11 @@ private fun CarPanel(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(26.dp)
+    val camCtx = LocalContext.current
+    var showCamDialog by remember { mutableStateOf(false) }
+    val camDownloading by com.neondrive.player.SpeedCams.downloading.collectAsState()
+    val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
+    val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
     val carBitmap = remember(carFile, carRevision) {
@@ -559,7 +564,8 @@ private fun CarPanel(
                 Box(
                     Modifier.size(64.dp).offset(x = (-14).dp).clip(CircleShape)
                         .background(if (over) Color(0xFFE53935) else Color.White)
-                        .border(4.dp, Color(0xFFE53935), CircleShape),
+                        .border(4.dp, Color(0xFFE53935), CircleShape)
+                        .clickable { showCamDialog = true },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
@@ -686,6 +692,43 @@ private fun CarPanel(
                             .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
+        }
+        if (showCamDialog) {
+            AlertDialog(
+                onDismissRequest = { showCamDialog = false },
+                containerColor = Color(0xFF0D0E23),
+                title = {
+                    Text("База камер", color = Color.White, fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Column {
+                        Text("В базе: $camCount камер", color = Color(0xFF00E5FF),
+                            fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            camStatus ?: "Нажмите «Скачать базу», чтобы загрузить актуальную базу камер (OpenSpeedcam: камеры скорости, Стрелка, красный свет, средняя скорость).",
+                            color = Color(0xFFD7D4EC), fontSize = 13.sp, lineHeight = 17.sp
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { com.neondrive.player.SpeedCams.download(camCtx) },
+                        enabled = !camDownloading
+                    ) {
+                        Text(
+                            if (camDownloading) "Загрузка…" else if (camCount > 1) "Обновить базу" else "Скачать базу",
+                            color = if (camDownloading) Color(0xFF8F8CA8) else Color(0xFF00E5FF),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCamDialog = false }) {
+                        Text("Закрыть", color = Color(0xFFA3A1BE))
+                    }
+                }
+            )
         }
     }
 }

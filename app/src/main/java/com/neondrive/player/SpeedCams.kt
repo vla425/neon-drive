@@ -3,6 +3,9 @@ package com.neondrive.player
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.*
 
 data class SpeedCam(val lat: Double, val lon: Double, val type: String, val speed: Int)
@@ -12,33 +15,162 @@ object SpeedCams {
     val limit = MutableStateFlow<Int?>(null)
     val distance = MutableStateFlow<Int?>(null)
     val name = MutableStateFlow<String?>(null)
-    private var cams: List<SpeedCam> = emptyList()
+    val downloading = MutableStateFlow(false)
+    val status = MutableStateFlow<String?>(null)
+    val count = MutableStateFlow(0)
+
+    private const val URL_PRIMARY =
+        "https://raw.githubusercontent.com/meistertechnoid/SpeedCams/main/assets/database/cameras.txt"
+    private const val URL_FALLBACK =
+        "https://cdn.jsdelivr.net/gh/meistertechnoid/SpeedCams@main/assets/database/cameras.txt"
+
+    @Volatile private var cams: List<SpeedCam> = emptyList()
+    private val loading = AtomicBoolean(false)
 
     fun load(ctx: Context) {
+        if (!loading.compareAndSet(false, true)) return
+        Thread {
+            try {
+                loadNow(ctx)
+            } catch (_: Throwable) {
+            } finally {
+                loading.set(false)
+            }
+        }.start()
+    }
+
+    private fun loadNow(ctx: Context): Int {
         val candidates = listOf(
             File(ctx.filesDir, "speedcams.csv"),
             File(ctx.getExternalFilesDir(null), "speedcams.csv")
         )
-        val lines: List<String> = candidates.firstOrNull { it.exists() }?.readLines()
-            ?: runCatching { ctx.assets.open("speedcams.csv").bufferedReader().readLines() }.getOrDefault(emptyList())
-        if (lines.isEmpty()) return
-        cams = lines.mapNotNull { line ->
-            val p = line.split(';', ',', '\t')
-            if (p.size < 2) return@mapNotNull null
-            val la = p[0].trim().toDoubleOrNull() ?: return@mapNotNull null
-            val lo = p[1].trim().toDoubleOrNull() ?: return@mapNotNull null
-            SpeedCam(la, lo, p.getOrNull(2)?.trim()?.ifBlank { "камера" } ?: "камера",
-                p.getOrNull(3)?.trim()?.toIntOrNull() ?: 0)
+        var result: List<SpeedCam> = emptyList()
+        for (f in candidates) {
+            if (!f.exists() || f.length() == 0L) continue
+            val parsed = runCatching { f.bufferedReader().use { parse(it.lineSequence()) } }.getOrDefault(emptyList())
+            if (parsed.isNotEmpty()) { result = parsed; break }
         }
+        if (result.isEmpty()) {
+            result = runCatching {
+                ctx.assets.open("speedcams.csv").bufferedReader().use { parse(it.lineSequence()) }
+            }.getOrDefault(emptyList())
+        }
+        val sorted = result.sortedBy { it.lat }
+        cams = sorted
+        count.value = sorted.size
+        return sorted.size
+    }
+
+    private fun parse(lines: Sequence<String>): List<SpeedCam> {
+        val out = ArrayList<SpeedCam>(1024)
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("IDX", true)) continue
+            val semi = line.indexOf(';')
+            if (semi > 0) {
+                val p = line.split(';', '\t')
+                if (p.size < 2) continue
+                val la = p[0].trim().toDoubleOrNull() ?: continue
+                val lo = p[1].trim().toDoubleOrNull() ?: continue
+                if (!valid(la, lo)) continue
+                out.add(SpeedCam(la, lo,
+                    p.getOrNull(2)?.trim()?.ifBlank { "камера" } ?: "камера",
+                    p.getOrNull(3)?.trim()?.toIntOrNull() ?: 0))
+                continue
+            }
+            // OpenSpeedcam: IDX,X,Y,TYPE,SPEED,DIRTYPE,DIRECTION
+            val p = line.split(',')
+            if (p.size < 5) continue
+            p[0].trim().toIntOrNull() ?: continue
+            val la = p[1].trim().toDoubleOrNull() ?: continue
+            val lo = p[2].trim().toDoubleOrNull() ?: continue
+            if (!valid(la, lo)) continue
+            val code = p[3].trim().toIntOrNull() ?: continue
+            val typeName = cameraType(code) ?: continue
+            val speed = p[4].trim().toIntOrNull() ?: 0
+            out.add(SpeedCam(la, lo, typeName, speed))
+        }
+        return out
+    }
+
+    private fun valid(lat: Double, lon: Double) =
+        lat in -90.0..90.0 && lon in -180.0..180.0 && !(lat == 0.0 && lon == 0.0)
+
+    private fun cameraType(code: Int): String? = when (code) {
+        1 -> "Камера"
+        2, 3 -> "Красный свет"
+        4 -> "Секционная"
+        5 -> "Мобильная"
+        41, 42, 43 -> "Средняя скорость"
+        else -> null
+    }
+
+    fun download(ctx: Context) {
+        if (!downloading.compareAndSet(false, true)) return
+        status.value = "Скачиваю базу камер…"
+        Thread {
+            var errMsg: String? = null
+            var ok = false
+            val tmp = File(ctx.filesDir, "speedcams.tmp")
+            for (u in listOf(URL_PRIMARY, URL_FALLBACK)) {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(u).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 90000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "NeonDrive/14.77")
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) error("HTTP $code")
+                    tmp.delete()
+                    conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                    if (tmp.length() < 100_000L) error("файл слишком маленький")
+                    val dest = File(ctx.filesDir, "speedcams.csv")
+                    if (dest.exists()) dest.delete()
+                    if (!tmp.renameTo(dest)) {
+                        tmp.copyTo(dest, overwrite = true)
+                        tmp.delete()
+                    }
+                    val n = loadNow(ctx)
+                    if (n <= 0) error("в базе не найдено камер")
+                    status.value = "Готово: загружено $n камер"
+                    ok = true
+                    break
+                } catch (e: Throwable) {
+                    errMsg = e.message ?: "ошибка сети"
+                    tmp.delete()
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+            if (!ok) status.value = "Не удалось скачать: ${errMsg ?: "сеть"}"
+            downloading.value = false
+        }.start()
     }
 
     fun onLocation(lat: Double, lon: Double) {
-        if (cams.isEmpty()) { clear(); return }
+        val list = cams
+        if (list.isEmpty()) { clear(); return }
+        // cams is sorted by latitude; look only in a ~2 km band around the car.
+        val minLat = lat - 0.01
+        val maxLat = lat + 0.01
+        var lo = 0
+        var hi = list.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (list[mid].lat < minLat) lo = mid + 1 else hi = mid
+        }
         var best: SpeedCam? = null
         var bestD = Double.MAX_VALUE
-        for (c in cams) {
-            val d = dist(lat, lon, c.lat, c.lon)
-            if (d < bestD) { bestD = d; best = c }
+        var i = lo
+        while (i < list.size && list[i].lat <= maxLat) {
+            val c = list[i]
+            if (abs(c.lon - lon) <= 0.03) {
+                val d = dist(lat, lon, c.lat, c.lon)
+                if (d < bestD) { bestD = d; best = c }
+            }
+            i++
         }
         val c = best
         if (c != null && bestD < 700.0) {
