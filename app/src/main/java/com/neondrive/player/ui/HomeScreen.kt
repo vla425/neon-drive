@@ -125,6 +125,15 @@ fun HomeScreen(
         else osmPerm.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
     val prefs = remember { context.getSharedPreferences("neon", Context.MODE_PRIVATE) }
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager }
+    var radioActive by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            radioActive = runCatching { audioManager.isMusicActive }.getOrDefault(false)
+            delay(400)
+        }
+    }
+    val eqActive = state.isPlaying || radioActive
     LaunchedEffect(Unit) {
         val nm = context.getSystemService(android.app.NotificationManager::class.java)
         val enabled = nm?.isNotificationListenerAccessGranted(
@@ -213,7 +222,7 @@ fun HomeScreen(
                         Row(Modifier.weight(0.68f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.31f).fillMaxHeight())
-                            CarPanel(speedKmh, now, carFile, carX, carY, limitToShow,
+                            CarPanel(speedKmh, now, eqActive, carFile, carX, carY, limitToShow,
                                 { dx, dy -> carX += dx; carY += dy },
                                 { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
                                 { carPicker.launch("image/*") },
@@ -236,7 +245,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, carFile, carX, carY, limitToShow,
+                    CarPanel(speedKmh, now, eqActive, carFile, carX, carY, limitToShow,
                         { dx, dy -> carX += dx; carY += dy },
                         { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
                         { carPicker.launch("image/*") },
@@ -312,9 +321,6 @@ private fun SidePanel(
             .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(now), color = Color.White,
-            fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             repeat(4) { Box(Modifier.size(3.dp).clip(CircleShape).background(Color(0xFFD6D4EC))) }
         }
@@ -483,6 +489,7 @@ private fun MusicCard(
 private fun CarPanel(
     speedKmh: Int?,
     now: Date,
+    eqActive: Boolean,
     carFile: File?,
     carX: Float,
     carY: Float,
@@ -557,13 +564,8 @@ private fun CarPanel(
                 color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
             )
         }
-        Box(
-            Modifier.align(Alignment.CenterStart).padding(start = 24.dp).size(32.dp)
-                .clip(RoundedCornerShape(9.dp)).background(Color(0x1FFFFFFF)).clickable { onPickCar() },
-            contentAlignment = Alignment.Center
-        ) {
-            HexGlyph(Modifier.size(20.dp))
-        }
+        SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 12.dp, top = 112.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
+        SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 76.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         Text("3D", Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 16.dp),
             color = Color(0xFFB2B0CC), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         if (com.neondrive.player.NavState.active) {
@@ -720,11 +722,13 @@ private fun CarScene(
         }
         drawPath(road, Brush.verticalGradient(listOf(Color(0xFF2A1B55), Color(0xFF17112E), Color(0xFF0C0A1C)),
             startY = horizon, endY = h))
+        val edgeDash = PathEffect.dashPathEffect(floatArrayOf(24f, 30f), -phase * 150f)
         for (side in listOf(-1f, 1f)) {
             val top = Offset(cx + side * roadTopW, horizon)
             val bottom = Offset(cx + side * roadBottomW, h)
             drawLine(Color(0x55B07BFF), top, bottom, strokeWidth = 12f, cap = StrokeCap.Round)
             drawLine(Color(0xFFB58CFF), top, bottom, strokeWidth = 3f, cap = StrokeCap.Round)
+            drawLine(Color(0xFFEAD9FF), top, bottom, strokeWidth = 4.5f, cap = StrokeCap.Round, pathEffect = edgeDash)
         }
         val roadDash = PathEffect.dashPathEffect(floatArrayOf(10f, 26f), -phase * 80f)
         drawLine(Color(0x559C8CFF), Offset(cx, horizon), Offset(cx, h),
@@ -1026,6 +1030,59 @@ private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
                 size = Size(bw, bh),
                 cornerRadius = CornerRadius(bw / 2f, bw / 2f)
             )
+        }
+    }
+}
+
+@Composable
+private fun SideEq(active: Boolean, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "sideEq")
+    val phase by t.animateFloat(
+        initialValue = 0f, targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "sideEqPhase"
+    )
+    var levels by remember { mutableStateOf(FloatArray(6)) }
+    LaunchedEffect(active) {
+        while (active) {
+            val snap = runCatching { com.neondrive.player.player.PlayerHolder.spectrum.snapshot() }.getOrNull()
+            val out = FloatArray(6)
+            if (snap != null && snap.isNotEmpty()) {
+                for (i in 0 until 6) {
+                    val lo = i * snap.size / 6
+                    val hi = ((i + 1) * snap.size / 6).coerceAtMost(snap.size)
+                    var m = 0f
+                    for (k in lo until hi) if (snap[k] > m) m = snap[k]
+                    out[i] = m
+                }
+            }
+            levels = out
+            delay(60)
+        }
+    }
+    Canvas(modifier) {
+        if (!active) return@Canvas
+        val bars = 6
+        val gap = size.width * 0.14f
+        val bw = (size.width - gap * (bars - 1)) / bars
+        val cells = 12
+        val cellGap = size.height * 0.012f
+        val unit = (size.height - cellGap * (cells - 1)) / cells
+        for (i in 0 until bars) {
+            val live = levels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+            val wave = 0.18f + 0.55f * abs(sin(phase * (0.7f + i * 0.08f) + i * 0.9f))
+            val v = maxOf(wave, live * 1.15f).coerceIn(0f, 1f)
+            val filled = (v * cells + 0.3f).toInt().coerceIn(1, cells)
+            for (c in 0 until filled) {
+                val y = size.height - (c + 1) * (unit + cellGap)
+                val hue = (c * 26f + i * 14f) % 360f
+                drawRoundRect(
+                    color = Color.hsv(hue, 0.75f, 1f).copy(alpha = 0.45f + 0.55f * (c + 1f) / cells),
+                    topLeft = Offset(i * (bw + gap), y),
+                    size = Size(bw, unit),
+                    cornerRadius = CornerRadius(unit / 2.4f, unit / 2.4f)
+                )
+            }
         }
     }
 }
