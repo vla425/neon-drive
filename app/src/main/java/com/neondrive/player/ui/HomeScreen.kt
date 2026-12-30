@@ -162,6 +162,7 @@ fun HomeScreen(
     }
     val navDist by com.neondrive.player.NavState.distance.collectAsState()
     val navLimit by com.neondrive.player.NavState.limit.collectAsState()
+    val navWeak by com.neondrive.player.NavState.weakLimit.collectAsState()
     var carX by remember { mutableStateOf(prefs.getFloat("car_x", 0f)) }
     var carY by remember { mutableStateOf(prefs.getFloat("car_y", 0f)) }
     var carScale by remember { mutableStateOf(prefs.getFloat("car_scale", 1f).coerceIn(0.45f, 2.2f)) }
@@ -173,11 +174,15 @@ fun HomeScreen(
             .putFloat("car_scale", carScale)
             .apply()
     }
-    val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
+    val osmInfo by com.neondrive.player.SpeedLimitOsm.info.collectAsState()
+    val osmLimit = osmInfo?.value
     val camLimit by com.neondrive.player.SpeedCams.limit.collectAsState()
     val camDistance by com.neondrive.player.SpeedCams.distance.collectAsState()
-    // Лимит от навигатора приоритетнее расчётного OSM, а камера — важнее обоих.
-    val liveLimit: Int? = navLimit ?: osmLimit
+    val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
+    // Слабое число из уведомления навигатора учитываем только если оно совпадает с OSM.
+    val navWeakOk = navWeak?.takeIf { w -> osmLimit != null && kotlin.math.abs(w - osmLimit) <= 10 }
+    // Камера важнее всего; затем явный лимит навигатора; затем OSM (тег или дефолт); затем слабый сигнал.
+    val liveLimit: Int? = camLimit ?: navLimit ?: osmLimit ?: navWeakOk
     var lastLimit by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(liveLimit) {
         if (liveLimit != null && liveLimit in 5..180) {
@@ -188,7 +193,43 @@ fun HomeScreen(
         }
     }
     // Если достоверного лимита нет, круг скрываем вместо постоянного «60».
-    val limitToShow: Int? = camLimit ?: liveLimit ?: lastLimit
+    val limitToShow: Int? = liveLimit ?: lastLimit
+    val limitSource = when {
+        camLimit != null -> "Камера"
+        navLimit != null -> "Навигатор (знак/текст)"
+        osmLimit != null && osmInfo?.explicit == true -> "OSM (maxspeed)"
+        osmLimit != null -> "OSM (по классу дороги)"
+        navWeakOk != null -> "Навигатор (число)"
+        lastLimit != null -> "Удержано"
+        else -> "Нет данных"
+    }
+    var lastTraceAt by remember { mutableStateOf(0L) }
+    var lastTraceValue by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(limitToShow, limitSource, osmInfo) {
+        val nowMs = System.currentTimeMillis()
+        val valueChanged = lastTraceValue != limitToShow
+        if (!valueChanged && nowMs - lastTraceAt < 2500L) return@LaunchedEffect
+        lastTraceAt = nowMs
+        lastTraceValue = limitToShow
+        com.neondrive.player.LimitTrace.add(
+            com.neondrive.player.SpeedLimitOsm.currentLat.takeIf { it.isFinite() },
+            com.neondrive.player.SpeedLimitOsm.currentLon.takeIf { it.isFinite() },
+            speedKmh,
+            limitSource,
+            limitToShow,
+            buildString {
+                append("osm=").append(osmLimit ?: "-")
+                append(osmInfo?.let { if (it.explicit) "(tag)" else "(default)" } ?: "")
+                append(" urban=").append(osmInfo?.urban ?: "-")
+                append(" road=").append(osmInfo?.roadClass ?: "-")
+                osmInfo?.roadName?.let { append(" «").append(it).append("»") }
+                append(" d=").append(osmInfo?.distanceM ?: "-")
+                append(" nav=").append(navLimit ?: "-").append("/weak=").append(navWeak ?: "-")
+                append(" cam=").append(camLimit ?: "-").append("@").append(camDistance ?: "-")
+            }
+        )
+    }
+    var showDiag by remember { mutableStateOf(false) }
     var carFile by remember {
         mutableStateOf(File(context.filesDir, "car.png").takeIf { it.exists() })
     }
@@ -246,6 +287,7 @@ fun HomeScreen(
             if (wide) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SidePanel(now, onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
+                        { showDiag = true },
                         Modifier.width(72.dp).fillMaxHeight())
                     Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
@@ -279,7 +321,8 @@ fun HomeScreen(
                         onAdd = { pickFor = "add" },
                         onRemove = { removeTarget = it },
                         modifier = Modifier.fillMaxWidth().height(112.dp))
-                    SideRow(onSettings, { showAllApps = true }, onNavigate, onOpenPlayer)
+                    SideRow(onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
+                        { showDiag = true })
                 }
             }
         }
@@ -303,7 +346,102 @@ fun HomeScreen(
                 dismissButton = { TextButton(onClick = { removeTarget = null }) { Text("Отмена") } }
             )
         }
+        if (showDiag) {
+            LimitDiagDialog(
+                speedKmh = speedKmh,
+                limitToShow = limitToShow,
+                source = limitSource,
+                osmInfo = osmInfo,
+                navLimit = navLimit,
+                navWeak = navWeak,
+                camLimit = camLimit,
+                camDistance = camDistance,
+                camCount = camCount,
+                onClose = { showDiag = false }
+            )
+        }
     }
+}
+
+@Composable
+private fun LimitDiagDialog(
+    speedKmh: Int?,
+    limitToShow: Int?,
+    source: String,
+    osmInfo: com.neondrive.player.SpeedLimitOsm.OsmInfo?,
+    navLimit: Int?,
+    navWeak: Int?,
+    camLimit: Int?,
+    camDistance: Int?,
+    camCount: Int,
+    onClose: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) { delay(1000); tick++ }
+    }
+    val report = remember(tick) { com.neondrive.player.LimitTrace.report() }
+    val osmStatus = com.neondrive.player.SpeedLimitOsm.status.collectAsState().value
+    val navRaw = com.neondrive.player.NavState.raw
+    val lat = com.neondrive.player.SpeedLimitOsm.currentLat
+    val lon = com.neondrive.player.SpeedLimitOsm.currentLon
+    val gpsText = if (lat.isFinite() && lon.isFinite())
+        String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon) else "нет"
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Диагностика лимита · v${com.neondrive.player.BuildConfig.VERSION_NAME}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Итог: ${limitToShow ?: "—"}  ($source)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Скорость: ${speedKmh ?: "—"} км/ч   GPS: $gpsText", fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("OSM: ${osmInfo?.value ?: "—"} " +
+                    (if (osmInfo != null) (if (osmInfo.explicit) "(тег maxspeed)" else "(по классу дороги)") else "") +
+                    "  urban=${osmInfo?.urban ?: "—"}  дорог=${osmInfo?.ways ?: 0}", fontSize = 11.sp)
+                Text("Класс: ${osmInfo?.roadClass ?: "—"}  ${osmInfo?.roadName ?: ""}  d=${osmInfo?.distanceM ?: "—"} м", fontSize = 11.sp)
+                Text("Статус OSM: $osmStatus", fontSize = 10.sp, color = DsTextDim)
+                Spacer(Modifier.height(4.dp))
+                Text("Навигатор: точный=${navLimit ?: "—"}  слабый=${navWeak ?: "—"}", fontSize = 11.sp)
+                Text("Камеры: лимит=${camLimit ?: "—"} dist=${camDistance ?: "—"} м, база=$camCount", fontSize = 11.sp)
+                if (navRaw.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Текст уведомления:", fontSize = 10.sp, color = DsTextDim)
+                    Text(navRaw.take(400), fontSize = 9.sp, color = DsTextDim)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("История решений:", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(report.ifBlank { "пока пусто — проедьте немного" },
+                    fontSize = 8.sp, lineHeight = 10.sp,
+                    modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val full = buildString {
+                    appendLine("Neon Drive v${com.neondrive.player.BuildConfig.VERSION_NAME} limit report")
+                    appendLine("final=$limitToShow source=$source speed=$speedKmh")
+                    appendLine("osm=$osmInfo status=$osmStatus")
+                    appendLine("navStrict=$navLimit navWeak=$navWeak cam=$camLimit@$camDistance count=$camCount")
+                    appendLine("raw=${navRaw.take(600)}")
+                    appendLine("--- trace ---")
+                    append(report)
+                }
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(full))
+                android.widget.Toast.makeText(ctx, "Отчёт скопирован", android.widget.Toast.LENGTH_SHORT).show()
+            }) { Text("Копировать") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    com.neondrive.player.SpeedLimitOsm.resetCache(ctx)
+                    android.widget.Toast.makeText(ctx, "Кэш OSM сброшен", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Сброс OSM") }
+                TextButton(onClick = onClose) { Text("Закрыть") }
+            }
+        }
+    )
 }
 
 @Composable
@@ -334,6 +472,7 @@ private fun SidePanel(
     onAllApps: () -> Unit,
     onNavigate: () -> Unit,
     onOpenPlayer: () -> Unit,
+    onVersion: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -367,6 +506,12 @@ private fun SidePanel(
         ) {
             Icon(Icons.Default.Navigation, "Навигация", tint = Color.White, modifier = Modifier.size(30.dp))
         }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "v" + com.neondrive.player.BuildConfig.VERSION_NAME,
+            color = Color(0xFF6E6C8A), fontSize = 8.sp,
+            modifier = Modifier.clickable { onVersion() }.padding(2.dp)
+        )
     }
 }
 
@@ -378,7 +523,8 @@ private fun SideGlyph(icon: ImageVector, description: String, onClick: () -> Uni
 }
 
 @Composable
-private fun SideRow(onSettings: () -> Unit, onAllApps: () -> Unit, onNavigate: () -> Unit, onOpenPlayer: () -> Unit) {
+private fun SideRow(onSettings: () -> Unit, onAllApps: () -> Unit, onNavigate: () -> Unit, onOpenPlayer: () -> Unit,
+                    onVersion: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Color(0xCC090A18))
@@ -396,6 +542,11 @@ private fun SideRow(onSettings: () -> Unit, onAllApps: () -> Unit, onNavigate: (
         ) {
             Icon(Icons.Default.Navigation, "Навигация", tint = Color.White, modifier = Modifier.size(24.dp))
         }
+        Text(
+            "v" + com.neondrive.player.BuildConfig.VERSION_NAME,
+            color = Color(0xFF8F8DAA), fontSize = 10.sp,
+            modifier = Modifier.clickable { onVersion() }.padding(4.dp)
+        )
     }
 }
 

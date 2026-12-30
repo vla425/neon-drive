@@ -26,6 +26,7 @@ object NavState {
     val street = MutableStateFlow<String?>(null)
     val distance = MutableStateFlow<String?>(null)
     val limit = MutableStateFlow<Int?>(null)
+    val weakLimit = MutableStateFlow<Int?>(null)
     val icon = MutableStateFlow<Bitmap?>(null)
     val activeFlow = MutableStateFlow(false)
     var active: Boolean
@@ -131,8 +132,8 @@ class NavListenerService : NotificationListenerService() {
         }
         NavState.hint.value = navHint
         NavState.street.value = street
-        val lim = limitOf(all)
-        NavState.limit.value = lim
+        NavState.limit.value = strictLimitOf(all)
+        NavState.weakLimit.value = weakLimitOf(all)
         activeKeys.add(keyOf(sbn))
         NavState.active = true
         NavState.updated = System.currentTimeMillis()
@@ -165,6 +166,7 @@ class NavListenerService : NotificationListenerService() {
         NavState.street.value = null
         NavState.distance.value = null
         NavState.limit.value = null
+        NavState.weakLimit.value = null
         NavState.icon.value = null
         NavState.arrow = ""
         NavState.raw = ""
@@ -395,16 +397,25 @@ private fun distanceOf(all: String): String? {
     return best.value.replace(Regex("""\s+"""), " ").trim()
 }
 
-private fun limitOf(all: String): Int? {
-    fun plausible(v: Int?): Int? = v?.takeIf { it in 20..140 && it % 10 == 0 }
-    Regex("(?:ограничение|лимит|знак|скорость)\\D{0,12}(\\d{2,3})", RegexOption.IGNORE_CASE)
-        .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { plausible(it) }?.let { return it }
+private fun plausibleLimit(v: Int?): Int? = v?.takeIf { it in 20..140 && it % 10 == 0 }
+
+/** Лимит, рядом с которым есть явные слова или единицы скорости. */
+private fun strictLimitOf(all: String): Int? {
+    Regex("(?:ограничение|лимит|знак|макс\\w* скор\\w*|speed limit)\\D{0,14}(\\d{2,3})", RegexOption.IGNORE_CASE)
+        .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { plausibleLimit(it) }?.let { return it }
     Regex("""(?<!\d)(20|30|40|50|60|70|80|90|100|110|120|130|140)\s*(?:км/ч|км/час|km/h|kph)""", RegexOption.IGNORE_CASE)
-        .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { plausible(it) }?.let { return it }
-    // Отдельный бейдж ограничения в уведомлении навигатора: кратно 10, не часть времени/адреса/расстояния.
-    return Regex("""(?<![\d:./,-])(20|30|40|50|60|70|80|90|100|110|120|130|140)(?![\d:.,/-]|\s*(?:м|км|мин|m|km|ч))""", RegexOption.IGNORE_CASE)
-        .findAll(all).mapNotNull { plausible(it.groupValues[1].toIntOrNull()) }.firstOrNull()
+        .find(all)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { plausibleLimit(it) }?.let { return it }
+    return null
 }
+
+/**
+ * Слабый сигнал: голое число из ряда лимитов в тексте уведомления.
+ * Может быть номером дома/расстоянием, поэтому используется только если
+ * совпадает с OSM-значением.
+ */
+private fun weakLimitOf(all: String): Int? =
+    Regex("""(?<![\d:./,-])(20|30|40|50|60|70|80|90|100|110|120|130|140)(?![\d:.,/-]|\s*(?:м|км|мин|m|km|ч))""", RegexOption.IGNORE_CASE)
+        .findAll(all).mapNotNull { plausibleLimit(it.groupValues[1].toIntOrNull()) }.firstOrNull()
 
 private fun directionOf(all: String): String? {
     val lower = all.lowercase()
