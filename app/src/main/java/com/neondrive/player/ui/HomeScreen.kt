@@ -23,7 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectLongPressGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -1443,7 +1442,7 @@ private fun RadioCard(
                     Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
                         .background(Brush.linearGradient(listOf(Color(st.color1), Color(st.color2))))
                         .pointerInput(Unit) {
-                            detectLongPressGestures { iconPicker.launch("image/*") }
+                            detectTapGestures(onLongPress = { iconPicker.launch("image/*") })
                         },
                     contentAlignment = Alignment.Center
                 ) {
