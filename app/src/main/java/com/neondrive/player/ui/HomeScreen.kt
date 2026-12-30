@@ -210,7 +210,6 @@ fun HomeScreen(
                     SidePanel(now, onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
                         Modifier.width(72.dp).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TopStatusBar(now, Modifier.fillMaxWidth().height(22.dp))
                         Row(Modifier.weight(0.68f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.31f).fillMaxHeight())
@@ -235,7 +234,6 @@ fun HomeScreen(
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TopStatusBar(now, Modifier.fillMaxWidth().height(24.dp))
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
                     CarPanel(speedKmh, now, carFile, carX, carY, limitToShow,
@@ -484,6 +482,7 @@ private fun MusicCard(
 @Composable
 private fun CarPanel(
     speedKmh: Int?,
+    now: Date,
     carFile: File?,
     carX: Float,
     carY: Float,
@@ -514,23 +513,49 @@ private fun CarPanel(
             }
     ) {
         CarScene(speedKmh, carBitmap, carX, carY, Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 14.dp)) {
-            Text((speedKmh ?: 0).toString(), color = Color.White, fontSize = 40.sp,
-                fontWeight = FontWeight.Black, lineHeight = 38.sp)
-            Text("км/ч", color = DsTextDim, fontSize = 11.sp)
+        Row(
+            Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF05060C))
+                    .border(2.dp, Color(0x33FFFFFF), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text((speedKmh ?: 0).toString(), color = Color.White,
+                        fontSize = 36.sp, fontWeight = FontWeight.Black, lineHeight = 36.sp)
+                    Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 11.sp)
+                }
+            }
             if (limit != null) {
-                Spacer(Modifier.height(8.dp))
                 val over = (speedKmh ?: 0) > limit
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape)
+                    Modifier.size(64.dp).offset(x = (-14).dp).clip(CircleShape)
                         .background(if (over) Color(0xFFE53935) else Color.White)
-                        .border(3.dp, Color(0xFFE53935), CircleShape),
+                        .border(4.dp, Color(0xFFE53935), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(limit.toString(), color = if (over) Color.White else Color(0xFF101018),
-                        fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+        run {
+            val clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+            Text(
+                clockText,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp),
+                color = Color.Black, fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                style = androidx.compose.ui.text.TextStyle(
+                    drawStyle = Stroke(width = 11f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                )
+            )
+            Text(
+                clockText,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 22.dp),
+                color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
+            )
         }
         Box(
             Modifier.align(Alignment.CenterStart).padding(start = 24.dp).size(32.dp)
@@ -643,7 +668,7 @@ private fun CarScene(
             androidx.compose.runtime.withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                    phase += dt * (0.18f + currentSpeed / 35f)
+                    if (currentSpeed > 0) phase += dt * (0.35f + currentSpeed / 30f)
                 }
                 last = now
             }
@@ -672,10 +697,11 @@ private fun CarScene(
         )
         val gridColor = Color(0x667A5CFF)
         val dash = PathEffect.dashPathEffect(floatArrayOf(3f, 9f), 0f)
-        for (i in 0..10) {
-            val t = i / 10f
+        val gridShift = phase % 1f
+        for (i in 0 until 12) {
+            val t = ((i + gridShift) / 12f).coerceIn(0f, 1f)
             val y = horizon + (h - horizon) * (t * t)
-            drawLine(gridColor.copy(alpha = 0.10f + 0.30f * t), Offset(0f, y), Offset(w, y),
+            drawLine(gridColor.copy(alpha = 0.08f + 0.34f * t), Offset(0f, y), Offset(w, y),
                 strokeWidth = 1.2f, pathEffect = dash)
         }
         for (i in -12..12) {
