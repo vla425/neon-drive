@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
@@ -498,6 +499,49 @@ private fun MusicCard(
     }
 }
 
+private fun ensureOverspeedBeep(ctx: Context): File? {
+    val file = File(ctx.cacheDir, "overspeed_beep_v1.wav")
+    if (file.exists() && file.length() > 2000) return file
+    return runCatching {
+        val sampleRate = 44100
+        val totalSamples = sampleRate * 900 / 1000
+        val pcm = ShortArray(totalSamples)
+        fun tone(startMs: Int, durMs: Int, freq: Double) {
+            val s0 = startMs * sampleRate / 1000
+            val s1 = ((startMs + durMs) * sampleRate / 1000).coerceAtMost(totalSamples)
+            val n = (s1 - s0).coerceAtLeast(1)
+            for (i in s0 until s1) {
+                val idx = i - s0
+                val t = idx.toDouble() / sampleRate
+                val edge = minOf(idx, n - 1 - idx).toDouble() / (sampleRate * 0.012)
+                val env = edge.coerceIn(0.0, 1.0)
+                pcm[i] = (sin(2.0 * Math.PI * freq * t) * 15000.0 * env).toInt().toShort()
+            }
+        }
+        tone(0, 280, 1000.0)
+        tone(400, 280, 1000.0)
+        val tmp = File(ctx.cacheDir, "overspeed_beep_v1.tmp")
+        tmp.outputStream().use { out ->
+            fun le16(v: Int) { out.write(v and 0xFF); out.write((v shr 8) and 0xFF) }
+            fun le32(v: Int) {
+                out.write(v and 0xFF); out.write((v shr 8) and 0xFF)
+                out.write((v shr 16) and 0xFF); out.write((v shr 24) and 0xFF)
+            }
+            val dataSize = pcm.size * 2
+            le32(0x46464952); le32(36 + dataSize); le32(0x45564157)
+            le32(0x20746D66); le32(16); le16(1); le16(1)
+            le32(sampleRate); le32(sampleRate * 2); le16(2); le16(16)
+            le32(0x61746164); le32(dataSize)
+            for (v in pcm) {
+                val u = v.toInt()
+                out.write(u and 0xFF); out.write((u shr 8) and 0xFF)
+            }
+        }
+        if (file.exists()) file.delete()
+        if (tmp.renameTo(file)) file else tmp
+    }.getOrNull()
+}
+
 @Composable
 private fun CarPanel(
     speedKmh: Int?,
@@ -526,20 +570,53 @@ private fun CarPanel(
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
     val overSpeed = limit != null && (speedKmh ?: 0) > limit
-    LaunchedEffect(overSpeed) {
+    LaunchedEffect(overSpeed, camCtx) {
         if (!overSpeed) return@LaunchedEffect
-        val tone = runCatching {
-            android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 75)
-        }.getOrNull() ?: return@LaunchedEffect
-        try {
-            while (true) {
-                runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 260) }
-                delay(330)
-                runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 260) }
-                delay(3200)
+        val beepFile = ensureOverspeedBeep(camCtx)
+        while (true) {
+            val player = beepFile?.let { file ->
+                runCatching {
+                    val mp = android.media.MediaPlayer()
+                    mp.setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    mp.setDataSource(file.absolutePath)
+                    mp.setVolume(1f, 1f)
+                    mp.isLooping = false
+                    mp.prepare()
+                    mp.start()
+                    mp
+                }.getOrNull()
             }
-        } finally {
-            runCatching { tone.release() }
+            if (player != null) {
+                try {
+                    delay(3200)
+                } finally {
+                    runCatching { if (player.isPlaying) player.stop() }
+                    runCatching { player.release() }
+                }
+            } else {
+                val tone = runCatching {
+                    android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 100)
+                }.getOrNull()
+                if (tone != null) {
+                    try {
+                        while (true) {
+                            runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
+                            delay(380)
+                            runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
+                            delay(3000)
+                        }
+                    } finally {
+                        runCatching { tone.release() }
+                    }
+                } else {
+                    delay(1500)
+                }
+            }
         }
     }
     val carBitmap = remember(carFile, carRevision) {
@@ -561,7 +638,7 @@ private fun CarPanel(
                 }
             }
     ) {
-        CarScene(speedKmh, carBitmap, carX, carY, carScale, Modifier.fillMaxSize())
+        CarScene(speedKmh, eqActive, carBitmap, carX, carY, carScale, Modifier.fillMaxSize())
         Row(
             Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -640,8 +717,6 @@ private fun CarPanel(
                 )
             }
         }
-        SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 8.dp, top = 134.dp, bottom = 32.dp).width(42.dp).fillMaxHeight())
-        SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, top = 76.dp, bottom = 32.dp).width(42.dp).fillMaxHeight())
         val navActive by com.neondrive.player.NavState.activeFlow.collectAsState()
         if (!navAccess && !navActive) {
             val ctx = LocalContext.current
@@ -830,6 +905,7 @@ private fun NavArrow(angleDeg: Float) {
 @Composable
 private fun CarScene(
     speedKmh: Int?,
+    eqActive: Boolean,
     carBitmap: ImageBitmap?,
     carX: Float,
     carY: Float,
@@ -857,11 +933,43 @@ private fun CarScene(
             }
         }
     }
+    val eqTransition = rememberInfiniteTransition(label = "sideEq")
+    val eqPhase by eqTransition.animateFloat(
+        initialValue = 0f, targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "sideEqPhase"
+    )
+    var sideLevels by remember { mutableStateOf(FloatArray(6)) }
+    LaunchedEffect(eqActive) {
+        if (!eqActive) {
+            sideLevels = FloatArray(6)
+            return@LaunchedEffect
+        }
+        while (true) {
+            val snap = runCatching { PlayerHolder.spectrum.snapshot() }.getOrNull()
+            val out = FloatArray(6)
+            if (snap != null && snap.isNotEmpty()) {
+                for (i in 0 until 6) {
+                    val lo = i * snap.size / 6
+                    val hi = ((i + 1) * snap.size / 6).coerceAtMost(snap.size)
+                    var m = 0f
+                    for (k in lo until hi) if (snap[k] > m) m = snap[k]
+                    out[i] = m
+                }
+            }
+            sideLevels = out
+            delay(60)
+        }
+    }
     Canvas(modifier) {
         val w = size.width
         val h = size.height
         val cx = w * 0.5f
         val horizon = h * 0.46f
+        val rainbow = listOf(
+            Color(0xFF00E5FF), Color(0xFF7C4DFF), Color(0xFFFF2BD6),
+            Color(0xFFFFD54F), Color(0xFF00FFA3), Color(0xFFFF6D3A)
+        )
         drawRect(Brush.verticalGradient(listOf(Color(0xFF0A0820), Color(0xFF1C0D42), Color(0xFF0B0920)),
             startY = 0f, endY = h))
         drawCircle(
@@ -875,25 +983,62 @@ private fun CarScene(
             radius = w * 0.34f, center = Offset(cx, horizon)
         )
         drawLine(
-            Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFD6B8FF), Color(0xFFFF7BE5), Color(0xFFD6B8FF), Color.Transparent)),
-            Offset(0f, horizon), Offset(w, horizon), strokeWidth = 2.5f
+            Brush.horizontalGradient(listOf(
+                Color.Transparent, Color(0xFF00E5FF), Color(0xFFFF2BD6),
+                Color(0xFFFFD54F), Color(0xFF00FFA3), Color.Transparent
+            )),
+            Offset(0f, horizon), Offset(w, horizon), strokeWidth = 3f
         )
-        val gridColor = Color(0x667A5CFF)
-        val dash = PathEffect.dashPathEffect(floatArrayOf(3f, 9f), 0f)
+        val smallDash = PathEffect.dashPathEffect(floatArrayOf(4f, 10f), 0f)
         val gridShift = phase % 1f
         for (i in 0 until 12) {
             val t = ((i + gridShift) / 12f).coerceIn(0f, 1f)
             val y = horizon + (h - horizon) * (t * t)
-            drawLine(gridColor.copy(alpha = 0.08f + 0.34f * t), Offset(0f, y), Offset(w, y),
-                strokeWidth = 1.2f, pathEffect = dash)
+            val hue = ((phase * 48f) + i * 31f) % 360f
+            drawLine(
+                Color.hsv(hue, 0.88f, 1f).copy(alpha = 0.10f + 0.50f * t),
+                Offset(0f, y), Offset(w, y),
+                strokeWidth = 1.3f + 1.4f * t, pathEffect = smallDash
+            )
         }
+        val radialDash = PathEffect.dashPathEffect(floatArrayOf(5f, 14f), -phase * 90f)
         for (i in -12..12) {
             val bx = cx + i * w * 0.085f
-            drawLine(gridColor.copy(alpha = 0.28f), Offset(cx, horizon), Offset(bx, h),
-                strokeWidth = 1.2f, pathEffect = dash)
+            val hue = (((i * 29f) + phase * 36f) % 360f + 360f) % 360f
+            drawLine(
+                Color.hsv(hue, 0.85f, 1f).copy(alpha = 0.26f),
+                Offset(cx, horizon), Offset(bx, h),
+                strokeWidth = 1.2f, pathEffect = radialDash
+            )
         }
         val roadTopW = w * 0.035f
         val roadBottomW = w * 0.62f
+        // Области слева и справа от линий дороги — эквалайзер рисуется только в них.
+        val leftOutside = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(cx - roadTopW, 0f)
+            lineTo(cx - roadTopW, horizon)
+            lineTo(cx - roadBottomW, h)
+            lineTo(0f, h)
+            close()
+        }
+        val rightOutside = Path().apply {
+            moveTo(w, 0f)
+            lineTo(cx + roadTopW, 0f)
+            lineTo(cx + roadTopW, horizon)
+            lineTo(cx + roadBottomW, h)
+            lineTo(w, h)
+            close()
+        }
+        val pad = 8.dp.toPx()
+        val eqWidth = 42.dp.toPx()
+        val bottomPad = 32.dp.toPx()
+        clipPath(leftOutside) {
+            drawSideEq(pad, 134.dp.toPx(), h - bottomPad, eqWidth, eqActive, sideLevels, eqPhase)
+        }
+        clipPath(rightOutside) {
+            drawSideEq(w - pad - eqWidth, 76.dp.toPx(), h - bottomPad, eqWidth, eqActive, sideLevels, eqPhase)
+        }
         val road = Path().apply {
             moveTo(cx - roadTopW, horizon)
             lineTo(cx + roadTopW, horizon)
@@ -903,22 +1048,49 @@ private fun CarScene(
         }
         drawPath(road, Brush.verticalGradient(listOf(Color(0xFF2A1B55), Color(0xFF17112E), Color(0xFF0C0A1C)),
             startY = horizon, endY = h))
-        val edgeDash = PathEffect.dashPathEffect(floatArrayOf(24f, 30f), -phase * 150f)
+        // Бегущие разноцветные полосы поперёк дороги — хорошо видно движение.
+        for (k in 0 until 6) {
+            val t = ((k + phase * 0.35f) % 6f) / 6f
+            val y = horizon + (h - horizon) * (t * t)
+            val half = roadTopW + (roadBottomW - roadTopW) * ((y - horizon) / (h - horizon)).coerceIn(0f, 1f)
+            val hue = (phase * 45f + k * 60f) % 360f
+            drawLine(
+                Color.hsv(hue, 0.9f, 1f).copy(alpha = 0.16f + 0.40f * t),
+                Offset(cx - half, y), Offset(cx + half, y),
+                strokeWidth = 2f + 3.5f * t, pathEffect = smallDash
+            )
+        }
+        // Боковые линии дороги: радужное свечение + бегущие яркие штрихи.
+        val edgeDash = PathEffect.dashPathEffect(floatArrayOf(26f, 34f), -phase * 230f)
+        val edgeGlow = Brush.verticalGradient(rainbow.map { it.copy(alpha = 0.34f) }, startY = horizon, endY = h)
+        val edgeBase = Brush.verticalGradient(rainbow.map { it.copy(alpha = 0.58f) }, startY = horizon, endY = h)
+        val edgeBright = Brush.verticalGradient(rainbow, startY = horizon, endY = h)
         for (side in listOf(-1f, 1f)) {
             val top = Offset(cx + side * roadTopW, horizon)
             val bottom = Offset(cx + side * roadBottomW, h)
-            drawLine(Color(0x55B07BFF), top, bottom, strokeWidth = 12f, cap = StrokeCap.Round)
-            drawLine(Color(0xFFB58CFF), top, bottom, strokeWidth = 3f, cap = StrokeCap.Round)
-            drawLine(Color(0xFFEAD9FF), top, bottom, strokeWidth = 4.5f, cap = StrokeCap.Round, pathEffect = edgeDash)
+            drawLine(edgeGlow, top, bottom, strokeWidth = 18f, cap = StrokeCap.Round)
+            drawLine(edgeBase, top, bottom, strokeWidth = 5f, cap = StrokeCap.Round)
+            drawLine(edgeBright, top, bottom, strokeWidth = 7.5f, cap = StrokeCap.Round, pathEffect = edgeDash)
         }
-        val roadDash = PathEffect.dashPathEffect(floatArrayOf(10f, 26f), -phase * 80f)
-        drawLine(Color(0x559C8CFF), Offset(cx, horizon), Offset(cx, h),
-            strokeWidth = 3f, cap = StrokeCap.Round, pathEffect = roadDash)
-        for (k in 0..3) {
-            val y = horizon + (h - horizon) * (0.15f + 0.22f * k)
-            val edgeX = cx - roadTopW - (roadBottomW - roadTopW) * (y - horizon) / (h - horizon)
-            drawLine(Color(0x225B9CFF), Offset(0f, y), Offset(edgeX, y), strokeWidth = 1.5f, pathEffect = dash)
+        // Пунктирные линии между полосами.
+        val laneDash = PathEffect.dashPathEffect(floatArrayOf(10f, 30f), -phase * 150f)
+        val laneBrush = Brush.verticalGradient(rainbow.reversed().map { it.copy(alpha = 0.62f) }, startY = horizon, endY = h)
+        for (side in listOf(-1f, 1f)) {
+            drawLine(
+                laneBrush,
+                Offset(cx + side * roadTopW * 0.55f, horizon),
+                Offset(cx + side * roadBottomW * 0.55f, h),
+                strokeWidth = 3f, cap = StrokeCap.Round, pathEffect = laneDash
+            )
         }
+        // Центральная линия: многоцветные бегущие штрихи.
+        val centerDash = PathEffect.dashPathEffect(floatArrayOf(16f, 28f), -phase * 190f)
+        val centerGlow = Brush.verticalGradient(rainbow.map { it.copy(alpha = 0.32f) }, startY = horizon, endY = h)
+        val centerBrush = Brush.verticalGradient(rainbow.reversed(), startY = horizon, endY = h)
+        drawLine(centerGlow, Offset(cx, horizon), Offset(cx, h),
+            strokeWidth = 11f, cap = StrokeCap.Round, pathEffect = centerDash)
+        drawLine(centerBrush, Offset(cx, horizon), Offset(cx, h),
+            strokeWidth = 5.5f, cap = StrokeCap.Round, pathEffect = centerDash)
         val carCx = cx + carX * w
         val bottom = h * 0.86f + carY * h
         if (carBitmap != null) {
@@ -932,6 +1104,41 @@ private fun CarScene(
             )
         } else {
             drawCarRear(carCx, bottom, w, h, animatedScale)
+        }
+    }
+}
+
+private fun DrawScope.drawSideEq(
+    startX: Float,
+    topY: Float,
+    endY: Float,
+    totalW: Float,
+    active: Boolean,
+    levels: FloatArray,
+    phase: Float
+) {
+    if (!active) return
+    val bars = 6
+    val gap = totalW * 0.14f
+    val bw = (totalW - gap * (bars - 1)) / bars
+    val height = (endY - topY).coerceAtLeast(1f)
+    val cells = 12
+    val cellGap = height * 0.012f
+    val unit = (height - cellGap * (cells - 1)) / cells
+    for (i in 0 until bars) {
+        val live = levels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+        val wave = 0.18f + 0.55f * abs(sin(phase * (0.7f + i * 0.08f) + i * 0.9f))
+        val v = maxOf(wave, live * 1.15f).coerceIn(0f, 1f)
+        val filled = (v * cells + 0.3f).toInt().coerceIn(1, cells)
+        for (c in 0 until filled) {
+            val y = endY - (c + 1) * (unit + cellGap)
+            val hue = ((c * 26f + i * 14f + phase * 22f) % 360f + 360f) % 360f
+            drawRoundRect(
+                color = Color.hsv(hue, 0.78f, 1f).copy(alpha = 0.45f + 0.55f * (c + 1f) / cells),
+                topLeft = Offset(startX + i * (bw + gap), y),
+                size = Size(bw, unit),
+                cornerRadius = CornerRadius(unit / 2.4f, unit / 2.4f)
+            )
         }
     }
 }
@@ -1136,6 +1343,7 @@ private fun RadioCard(
     val scope = rememberCoroutineScope()
     var radioOn by remember { mutableStateOf(false) }
     var firstSettle by remember { mutableStateOf(true) }
+    var lastPage by remember { mutableStateOf(initial) }
     val failText = "Радио модуль магнитолы не найден"
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
@@ -1143,8 +1351,17 @@ private fun RadioCard(
                 prefs.edit().putInt("radio_idx", page).apply()
                 if (firstSettle) {
                     firstSettle = false
-                } else {
-                    val ok = com.neondrive.player.RadioModule.tune(ctx, stations[page].freq.toDouble())
+                    lastPage = page
+                } else if (page != lastPage) {
+                    val prev = lastPage
+                    lastPage = page
+                    val ok = if (com.neondrive.player.RadioModule.tunesDirectly(ctx)) {
+                        com.neondrive.player.RadioModule.tune(ctx, stations[page].freq.toDouble())
+                    } else {
+                        val forward = ((page - prev + stations.size) % stations.size) <= stations.size / 2
+                        if (forward) com.neondrive.player.RadioModule.next(ctx)
+                        else com.neondrive.player.RadioModule.previous(ctx)
+                    }
                     radioOn = ok
                     if (!ok) android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
                 }
@@ -1173,7 +1390,7 @@ private fun RadioCard(
                         radioOn = false
                         com.neondrive.player.RadioModule.pause(ctx)
                     } else {
-                        com.neondrive.player.RadioModule.play(ctx).also { radioOn = it }
+                        com.neondrive.player.RadioModule.play(ctx, stations[pagerState.currentPage].freq.toDouble()).also { radioOn = it }
                     }
                     if (!ok) android.widget.Toast.makeText(ctx, failText, android.widget.Toast.LENGTH_SHORT).show()
                 },
@@ -1295,59 +1512,6 @@ private fun EqualizerBars(levels: FloatArray, modifier: Modifier = Modifier) {
                 size = Size(bw, bh),
                 cornerRadius = CornerRadius(bw / 2f, bw / 2f)
             )
-        }
-    }
-}
-
-@Composable
-private fun SideEq(active: Boolean, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "sideEq")
-    val phase by t.animateFloat(
-        initialValue = 0f, targetValue = 6.283f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "sideEqPhase"
-    )
-    var levels by remember { mutableStateOf(FloatArray(6)) }
-    LaunchedEffect(active) {
-        while (active) {
-            val snap = runCatching { com.neondrive.player.player.PlayerHolder.spectrum.snapshot() }.getOrNull()
-            val out = FloatArray(6)
-            if (snap != null && snap.isNotEmpty()) {
-                for (i in 0 until 6) {
-                    val lo = i * snap.size / 6
-                    val hi = ((i + 1) * snap.size / 6).coerceAtMost(snap.size)
-                    var m = 0f
-                    for (k in lo until hi) if (snap[k] > m) m = snap[k]
-                    out[i] = m
-                }
-            }
-            levels = out
-            delay(60)
-        }
-    }
-    Canvas(modifier) {
-        if (!active) return@Canvas
-        val bars = 6
-        val gap = size.width * 0.14f
-        val bw = (size.width - gap * (bars - 1)) / bars
-        val cells = 12
-        val cellGap = size.height * 0.012f
-        val unit = (size.height - cellGap * (cells - 1)) / cells
-        for (i in 0 until bars) {
-            val live = levels.getOrElse(i) { 0f }.coerceIn(0f, 1f)
-            val wave = 0.18f + 0.55f * abs(sin(phase * (0.7f + i * 0.08f) + i * 0.9f))
-            val v = maxOf(wave, live * 1.15f).coerceIn(0f, 1f)
-            val filled = (v * cells + 0.3f).toInt().coerceIn(1, cells)
-            for (c in 0 until filled) {
-                val y = size.height - (c + 1) * (unit + cellGap)
-                val hue = (c * 26f + i * 14f) % 360f
-                drawRoundRect(
-                    color = Color.hsv(hue, 0.75f, 1f).copy(alpha = 0.45f + 0.55f * (c + 1f) / cells),
-                    topLeft = Offset(i * (bw + gap), y),
-                    size = Size(bw, unit),
-                    cornerRadius = CornerRadius(unit / 2.4f, unit / 2.4f)
-                )
-            }
         }
     }
 }
