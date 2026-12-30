@@ -153,6 +153,7 @@ fun HomeScreen(
     val navLimit by com.neondrive.player.NavState.limit.collectAsState()
     var carX by remember { mutableStateOf(prefs.getFloat("car_x", 0f)) }
     var carY by remember { mutableStateOf(prefs.getFloat("car_y", 0f)) }
+    var carScale by remember { mutableStateOf(prefs.getFloat("car_scale", 1f).coerceIn(0.45f, 2.2f)) }
     val osmLimit by com.neondrive.player.SpeedLimitOsm.limit.collectAsState()
     val liveLimit: Int? = osmLimit ?: navLimit
     var lastLimit by remember { mutableStateOf<Int?>(null) }
@@ -220,9 +221,10 @@ fun HomeScreen(
                         Row(Modifier.weight(0.65f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                                 Modifier.weight(0.31f).fillMaxHeight())
-                            CarPanel(speedKmh, now, eqActive, carFile, carX, carY, limitToShow,
+                            CarPanel(speedKmh, now, eqActive, carFile, carX, carY, carScale, limitToShow,
                                 { dx, dy -> carX += dx; carY += dy },
                                 { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
+                                { s -> carScale = s; prefs.edit().putFloat("car_scale", s).apply() },
                                 { carPicker.launch("image/*") },
                                 Modifier.weight(0.69f).fillMaxHeight())
                         }
@@ -243,9 +245,10 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, eqActive, carFile, carX, carY, limitToShow,
+                    CarPanel(speedKmh, now, eqActive, carFile, carX, carY, carScale, limitToShow,
                         { dx, dy -> carX += dx; carY += dy },
                         { prefs.edit().putFloat("car_x", carX).putFloat("car_y", carY).apply() },
+                        { s -> carScale = s; prefs.edit().putFloat("car_scale", s).apply() },
                         { carPicker.launch("image/*") },
                         Modifier.fillMaxWidth().height(300.dp))
                     AppsCard(radioPkg, shortcuts,
@@ -487,9 +490,11 @@ private fun CarPanel(
     carFile: File?,
     carX: Float,
     carY: Float,
+    carScale: Float,
     limit: Int?,
     onMoveCar: (Float, Float) -> Unit,
     onMoveEnd: () -> Unit,
+    onScaleCar: (Float) -> Unit,
     onPickCar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -513,7 +518,7 @@ private fun CarPanel(
                 )
             }
     ) {
-        CarScene(speedKmh, carBitmap, carX, carY, Modifier.fillMaxSize())
+        CarScene(speedKmh, carBitmap, carX, carY, carScale, Modifier.fillMaxSize())
         Row(
             Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -558,6 +563,14 @@ private fun CarPanel(
                 color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
             )
         }
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            ZoomBtn("+") { onScaleCar((carScale * 1.15f).coerceAtMost(2.2f)) }
+            ZoomBtn("−") { onScaleCar((carScale / 1.15f).coerceAtLeast(0.45f)) }
+        }
         SideEq(eqActive, Modifier.align(Alignment.CenterStart).padding(start = 12.dp, top = 112.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         SideEq(eqActive, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 76.dp, bottom = 32.dp).width(22.dp).fillMaxHeight())
         if (com.neondrive.player.NavState.active) {
@@ -585,6 +598,18 @@ private fun CarPanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ZoomBtn(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).background(Color(0xCC05060C))
+            .border(1.dp, Color(0x55FFFFFF), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
     }
 }
 
@@ -652,8 +677,14 @@ private fun CarScene(
     carBitmap: ImageBitmap?,
     carX: Float,
     carY: Float,
+    carScale: Float,
     modifier: Modifier = Modifier
 ) {
+    val animatedScale by animateFloatAsState(
+        targetValue = carScale,
+        animationSpec = tween(durationMillis = 180),
+        label = "carScale"
+    )
     var phase by remember { mutableStateOf(0f) }
     val currentSpeed by rememberUpdatedState(speedKmh ?: 0)
     LaunchedEffect(Unit) {
@@ -733,7 +764,7 @@ private fun CarScene(
         val carCx = cx + carX * w
         val bottom = h * 0.86f + carY * h
         if (carBitmap != null) {
-            val targetW = w * 0.44f
+            val targetW = w * 0.44f * animatedScale
             val scale = targetW / carBitmap.width
             val targetH = carBitmap.height * scale
             drawImage(
@@ -742,14 +773,14 @@ private fun CarScene(
                 dstSize = IntSize(targetW.toInt(), targetH.toInt())
             )
         } else {
-            drawCarRear(carCx, bottom, w, h)
+            drawCarRear(carCx, bottom, w, h, animatedScale)
         }
     }
 }
 
-private fun DrawScope.drawCarRear(carCx: Float, bottom: Float, w: Float, h: Float) {
-    val carW = w * 0.44f
-    val carH = h * 0.40f
+private fun DrawScope.drawCarRear(carCx: Float, bottom: Float, w: Float, h: Float, scale: Float = 1f) {
+    val carW = w * 0.44f * scale
+    val carH = h * 0.40f * scale
     val left = carCx - carW / 2f
     val right = carCx + carW / 2f
     val top = bottom - carH
