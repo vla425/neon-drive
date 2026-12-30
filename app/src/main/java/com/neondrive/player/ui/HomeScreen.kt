@@ -521,6 +521,7 @@ private fun CarPanel(
     var showCamDialog by remember { mutableStateOf(false) }
     val camDownloading by com.neondrive.player.SpeedCams.downloading.collectAsState()
     val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
+    val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
     val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
@@ -695,7 +696,7 @@ private fun CarPanel(
         }
         if (showCamDialog) {
             AlertDialog(
-                onDismissRequest = { showCamDialog = false },
+                onDismissRequest = { if (!camDownloading) showCamDialog = false },
                 containerColor = Color(0xFF0D0E23),
                 title = {
                     Text("База камер", color = Color.White, fontWeight = FontWeight.Bold)
@@ -709,6 +710,24 @@ private fun CarPanel(
                             camStatus ?: "Нажмите «Скачать базу», чтобы загрузить актуальную базу камер (OpenSpeedcam: камеры скорости, Стрелка, красный свет, средняя скорость).",
                             color = Color(0xFFD7D4EC), fontSize = 13.sp, lineHeight = 17.sp
                         )
+                        if (camDownloading) {
+                            Spacer(Modifier.height(10.dp))
+                            val pct = (camProgress ?: 0).coerceIn(0, 100)
+                            Box(
+                                Modifier.fillMaxWidth().height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color.White.copy(alpha = 0.12f))
+                            ) {
+                                if (pct > 0) {
+                                    Box(
+                                        Modifier.fillMaxWidth(pct / 100f).fillMaxHeight()
+                                            .background(Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFF7B3BFF))))
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text("$pct%", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 },
                 confirmButton = {
@@ -717,14 +736,14 @@ private fun CarPanel(
                         enabled = !camDownloading
                     ) {
                         Text(
-                            if (camDownloading) "Загрузка…" else if (camCount > 1) "Обновить базу" else "Скачать базу",
+                            if (camDownloading) "Загрузка… ${camProgress ?: 0}%" else if (camCount > 1) "Обновить базу" else "Скачать базу",
                             color = if (camDownloading) Color(0xFF8F8CA8) else Color(0xFF00E5FF),
                             fontWeight = FontWeight.Bold
                         )
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCamDialog = false }) {
+                    TextButton(onClick = { showCamDialog = false }, enabled = !camDownloading) {
                         Text("Закрыть", color = Color(0xFFA3A1BE))
                     }
                 }

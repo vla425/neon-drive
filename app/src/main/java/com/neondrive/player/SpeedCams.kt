@@ -17,6 +17,7 @@ object SpeedCams {
     val name = MutableStateFlow<String?>(null)
     val downloading = MutableStateFlow(false)
     val status = MutableStateFlow<String?>(null)
+    val progress = MutableStateFlow<Int?>(null)
     val count = MutableStateFlow(0)
 
     private const val URL_PRIMARY =
@@ -107,7 +108,8 @@ object SpeedCams {
 
     fun download(ctx: Context) {
         if (!downloading.compareAndSet(false, true)) return
-        status.value = "Скачиваю базу камер…"
+        progress.value = 0
+        status.value = "Скачиваю базу камер… 0%"
         Thread {
             var errMsg: String? = null
             var ok = false
@@ -124,8 +126,30 @@ object SpeedCams {
                     val code = conn.responseCode
                     if (code !in 200..299) error("HTTP $code")
                     tmp.delete()
-                    conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                    val total = conn.contentLengthLong
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    conn.inputStream.use { input ->
+                        tmp.outputStream().use { out ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                done += n
+                                if (total > 0L) {
+                                    val pct = ((done * 100L) / total).toInt().coerceIn(0, 100)
+                                    if (pct != progress.value) {
+                                        progress.value = pct
+                                        status.value = "Скачиваю базу камер… $pct% (${fmtMb(done)} из ${fmtMb(total)})"
+                                    }
+                                } else {
+                                    status.value = "Скачиваю базу камер… ${fmtMb(done)}"
+                                }
+                            }
+                        }
+                    }
                     if (tmp.length() < 100_000L) error("файл слишком маленький")
+                    status.value = "Обрабатываю базу камер…"
                     val dest = File(ctx.filesDir, "speedcams.csv")
                     if (dest.exists()) dest.delete()
                     if (!tmp.renameTo(dest)) {
@@ -134,6 +158,7 @@ object SpeedCams {
                     }
                     val n = loadNow(ctx)
                     if (n <= 0) error("в базе не найдено камер")
+                    progress.value = 100
                     status.value = "Готово: загружено $n камер"
                     ok = true
                     break
@@ -144,10 +169,15 @@ object SpeedCams {
                     conn?.disconnect()
                 }
             }
-            if (!ok) status.value = "Не удалось скачать: ${errMsg ?: "сеть"}"
+            if (!ok) {
+                progress.value = null
+                status.value = "Не удалось скачать: ${errMsg ?: "сеть"}"
+            }
             downloading.value = false
         }.start()
     }
+
+    private fun fmtMb(bytes: Long): String = String.format(java.util.Locale.US, "%.1f МБ", bytes / 1048576.0)
 
     fun onLocation(lat: Double, lon: Double) {
         val list = cams
