@@ -37,7 +37,7 @@ object OfflineMapState {
         val zoomMin: Int = 10, val zoomMax: Int = 15)
 
     val regions = listOf(
-        Region("ХМАО — весь округ", 66.5, 86.0, 58.5, 59.5, 6, 12),
+        Region("ХМАО — весь округ", 66.5, 86.0, 58.5, 59.5, 6, 10),
         Region("ХМАО (Сургут/Нефтеюганск)", 62.5, 76.5, 60.0, 72.0, 8, 15),
         Region("ХМАО (Ханты-Мансийск)", 61.8, 70.5, 60.2, 68.0, 8, 15),
         Region("ХМАО (Нижневартовск)", 61.5, 78.5, 60.2, 76.0, 8, 15),
@@ -46,7 +46,7 @@ object OfflineMapState {
         Region("Свердловская (Екатеринбург)", 57.5, 61.5, 56.3, 59.5, 8, 15),
         Region("Москва и МО", 56.2, 38.8, 55.1, 36.8, 8, 15),
         Region("СПб и Ленобласть", 60.5, 31.5, 59.5, 29.0, 8, 15),
-        Region("Россия (обзор, зум 4–9)", 72.0, 170.0, 41.0, 19.0, 4, 9)
+        Region("Россия (обзор, зум 4–8)", 72.0, 170.0, 41.0, 19.0, 4, 8)
     )
 
     fun downloadAround(lat: Double, lon: Double, radiusKm: Double = 20.0) {
@@ -65,43 +65,52 @@ object OfflineMapState {
             return
         }
         if (!downloading.compareAndSet(false, true)) return
-        try {
-            val ctx = map.context
-            runCatching {
-                val base = java.io.File(ctx.cacheDir, "osmdroid_tiles")
-                if (!base.exists()) base.mkdirs()
-                org.osmdroid.config.Configuration.getInstance().osmdroidBasePath = ctx.cacheDir
-                org.osmdroid.config.Configuration.getInstance().osmdroidTileCache = base
-            }
-            val cm = CacheManager(map)
-            status.value = "Скачиваю карту…"
-            progress.value = 0
-            cm.downloadAreaAsync(ctx, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {
-                override fun onTaskComplete() {
-                    downloading.value = false
-                    progress.value = 100
-                    status.value = "Офлайн-карта загружена ($label)"
+        status.value = "Подготовка загрузки…"
+        progress.value = 0
+        map.post {
+            try {
+                val ctx = map.context
+                runCatching {
+                    val base = java.io.File(ctx.cacheDir, "osmdroid_tiles")
+                    if (!base.exists()) base.mkdirs()
+                    org.osmdroid.config.Configuration.getInstance().osmdroidBasePath = ctx.cacheDir
+                    org.osmdroid.config.Configuration.getInstance().osmdroidTileCache = base
                 }
-                override fun onTaskFailed(errors: Int) {
+                val cm = CacheManager(map)
+                val tileCount = cm.possibleTilesInArea(box, zoomMin, zoomMax)
+                if (tileCount > 20000) {
                     downloading.value = false
                     progress.value = null
-                    status.value = if (errors > 0) "Карта загружена с ошибками ($errors тайлов)" else "Ошибка загрузки карты"
+                    status.value = "Слишком большой регион ($tileCount тайлов). Выберите меньший район/зум."
+                    return@post
                 }
-                override fun updateProgress(progressPct: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {
-                    progress.value = progressPct
-                    status.value = "Карта: $progressPct% (зум $currentZoomLevel/$zoomMax)"
-                }
-                override fun downloadStarted() {
-                    status.value = "Начинаю загрузку карты…"
-                }
-                override fun setPossibleTilesInArea(total: Int) {
-                    status.value = "Карта: 0% (тайлов $total)"
-                }
-            })
-        } catch (e: Throwable) {
-            downloading.value = false
-            progress.value = null
-            status.value = "Ошибка карты: ${e.message ?: e.javaClass.simpleName}"
+                cm.downloadAreaAsync(ctx, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {
+                    override fun onTaskComplete() {
+                        downloading.value = false
+                        progress.value = 100
+                        status.value = "Офлайн-карта загружена ($label)"
+                    }
+                    override fun onTaskFailed(errors: Int) {
+                        downloading.value = false
+                        progress.value = null
+                        status.value = if (errors > 0) "Карта: ошибок $errors тайлов (часть загружена)" else "Ошибка загрузки карты"
+                    }
+                    override fun updateProgress(progressPct: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {
+                        progress.value = progressPct
+                        status.value = "Карта: $progressPct% (зум $currentZoomLevel/$zoomMax)"
+                    }
+                    override fun downloadStarted() {
+                        status.value = "Начинаю загрузку карты…"
+                    }
+                    override fun setPossibleTilesInArea(total: Int) {
+                        status.value = "Карта: 0% (тайлов $total)"
+                    }
+                })
+            } catch (e: Throwable) {
+                downloading.value = false
+                progress.value = null
+                status.value = "Ошибка карты: ${e.message ?: e.javaClass.simpleName}"
+            }
         }
     }
 }
