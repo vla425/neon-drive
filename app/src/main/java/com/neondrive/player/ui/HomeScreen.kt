@@ -121,6 +121,13 @@ fun HomeScreen(
     var showLauncherSettings by remember { mutableStateOf(false) }
     var showMapDialog by remember { mutableStateOf(false) }
     var showCamDialog by remember { mutableStateOf(false) }
+    val camDownloading by com.neondrive.player.SpeedCams.downloading.collectAsState()
+    val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
+    val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
+    val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
+    val mapDownloading by com.neondrive.player.ui.OfflineMapState.downloading.collectAsState()
+    val mapStatus by com.neondrive.player.ui.OfflineMapState.status.collectAsState()
+    val mapProgress by com.neondrive.player.ui.OfflineMapState.progress.collectAsState()
     val gpsLat by com.neondrive.player.GpsState.lat.collectAsState()
     val gpsLon by com.neondrive.player.GpsState.lon.collectAsState()
     val gpsBearing by com.neondrive.player.GpsState.bearing.collectAsState()
