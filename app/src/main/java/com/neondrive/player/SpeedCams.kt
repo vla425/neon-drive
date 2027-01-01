@@ -33,11 +33,31 @@ object SpeedCams {
         Thread {
             try {
                 loadNow(ctx)
+                autoUpdateIfNeeded(ctx)
             } catch (_: Throwable) {
             } finally {
                 loading.set(false)
             }
         }.start()
+    }
+
+    fun autoUpdateIfNeeded(ctx: Context) {
+        val prefs = ctx.getSharedPreferences("speedcams", Context.MODE_PRIVATE)
+        val last = prefs.getLong("last_download", 0L)
+        val hasFile = File(ctx.filesDir, "speedcams.csv").exists()
+        val age = System.currentTimeMillis() - last
+        if (hasFile && age < 7L * 24 * 60 * 60 * 1000) return
+        // Автообновление только по Wi-Fi, чтобы не тратить мобильный трафик.
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val wifi = runCatching {
+            val net = cm?.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(net) ?: return@runCatching false
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        }.getOrDefault(false)
+        if (!wifi && hasFile) return
+        // Если базы нет вообще — пробуем скачать в любой сети.
+        download(ctx)
     }
 
     private fun loadNow(ctx: Context): Int {
@@ -160,6 +180,8 @@ object SpeedCams {
                     if (n <= 0) error("в базе не найдено камер")
                     progress.value = 100
                     status.value = "Готово: загружено $n камер"
+                    ctx.getSharedPreferences("speedcams", Context.MODE_PRIVATE)
+                        .edit().putLong("last_download", System.currentTimeMillis()).apply()
                     ok = true
                     break
                 } catch (e: Throwable) {

@@ -725,6 +725,9 @@ private fun CarPanel(
     val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
     val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
     val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
+    val mapDownloading by com.neondrive.player.ui.OfflineMapState.downloading.collectAsState()
+    val mapStatus by com.neondrive.player.ui.OfflineMapState.status.collectAsState()
+    val mapProgress by com.neondrive.player.ui.OfflineMapState.progress.collectAsState()
     // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
     val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
     Box(
@@ -893,10 +896,10 @@ private fun CarPanel(
         }
         if (showCamDialog) {
             AlertDialog(
-                onDismissRequest = { if (!camDownloading) showCamDialog = false },
+                onDismissRequest = { if (!camDownloading && !mapDownloading) showCamDialog = false },
                 containerColor = Color(0xFF0D0E23),
                 title = {
-                    Text("База камер", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Камеры и офлайн-карта", color = Color.White, fontWeight = FontWeight.Bold)
                 },
                 text = {
                     Column {
@@ -904,7 +907,7 @@ private fun CarPanel(
                             fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            camStatus ?: "Нажмите «Скачать базу», чтобы загрузить актуальную базу камер (OpenSpeedcam: камеры скорости, Стрелка, красный свет, средняя скорость).",
+                            camStatus ?: "Скачайте базу камер для офлайн-работы антирадара.",
                             color = Color(0xFFD7D4EC), fontSize = 13.sp, lineHeight = 17.sp
                         )
                         if (camDownloading) {
@@ -925,6 +928,52 @@ private fun CarPanel(
                             Spacer(Modifier.height(4.dp))
                             Text("$pct%", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
+
+                        Spacer(Modifier.height(14.dp))
+                        Text("Офлайн-карта (район вокруг вас)", color = Color(0xFF7CFFB2),
+                            fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            mapStatus ?: "Скачайте карту вокруг текущей позиции (≈12 км, зум 12–16), чтобы она открывалась без интернета.",
+                            color = Color(0xFFD7D4EC), fontSize = 13.sp, lineHeight = 17.sp
+                        )
+                        if (mapDownloading) {
+                            Spacer(Modifier.height(10.dp))
+                            val pct = (mapProgress ?: 0).coerceIn(0, 100)
+                            Box(
+                                Modifier.fillMaxWidth().height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color.White.copy(alpha = 0.12f))
+                            ) {
+                                if (pct > 0) {
+                                    Box(
+                                        Modifier.fillMaxWidth(pct / 100f).fillMaxHeight()
+                                            .background(Brush.horizontalGradient(listOf(Color(0xFF7CFFB2), Color(0xFF00E5FF))))
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text("$pct%", color = Color(0xFF7CFFB2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            TextButton(
+                                onClick = {
+                                    val lat = gpsLat
+                                    val lon = gpsLon
+                                    if (lat.isFinite() && lon.isFinite()) {
+                                        com.neondrive.player.ui.OfflineMapState.downloadAround(lat, lon)
+                                    } else {
+                                        com.neondrive.player.ui.OfflineMapState.status.value = "Нет GPS-позиции"
+                                    }
+                                },
+                                enabled = !mapDownloading
+                            ) {
+                                Text(if (mapDownloading) "Загрузка карты…" else "Скачать карту",
+                                    color = if (mapDownloading) Color(0xFF8F8CA8) else Color(0xFF7CFFB2),
+                                    fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 },
                 confirmButton = {
@@ -933,14 +982,14 @@ private fun CarPanel(
                         enabled = !camDownloading
                     ) {
                         Text(
-                            if (camDownloading) "Загрузка… ${camProgress ?: 0}%" else if (camCount > 1) "Обновить базу" else "Скачать базу",
+                            if (camDownloading) "Загрузка… ${camProgress ?: 0}%" else if (camCount > 1) "Обновить камеры" else "Скачать камеры",
                             color = if (camDownloading) Color(0xFF8F8CA8) else Color(0xFF00E5FF),
                             fontWeight = FontWeight.Bold
                         )
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCamDialog = false }, enabled = !camDownloading) {
+                    TextButton(onClick = { showCamDialog = false }, enabled = !camDownloading && !mapDownloading) {
                         Text("Закрыть", color = Color(0xFFA3A1BE))
                     }
                 }

@@ -15,11 +15,67 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+
+object OfflineMapState {
+    val downloading = MutableStateFlow(false)
+    val status = MutableStateFlow<String?>(null)
+    val progress = MutableStateFlow<Int?>(null)
+    @Volatile var lastMap: MapView? = null
+
+    fun downloadAround(lat: Double, lon: Double) {
+        val map = lastMap ?: run {
+            status.value = "Карта ещё не открыта"
+            return
+        }
+        if (!downloading.compareAndSet(false, true)) return
+        Thread {
+            try {
+                val cm = CacheManager(map)
+                val radiusKm = 12.0
+                val dLat = radiusKm / 111.0
+                val dLon = radiusKm / (111.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2))
+                val box = BoundingBox(lat + dLat, lon + dLon, lat - dLat, lon - dLon)
+                val zoomMin = 12
+                val zoomMax = 16
+                status.value = "Скачиваю карту…"
+                progress.value = 0
+                cm.downloadAreaAsync(map.context, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {                    override fun onTaskComplete() {
+                        downloading.value = false
+                        progress.value = 100
+                        status.value = "Офлайн-карта загружена (радиус ${radiusKm.toInt()} км)"
+                    }
+                    override fun onTaskFailed(errors: Int) {
+                        downloading.value = false
+                        progress.value = null
+                        status.value = "Карта загружена с ошибками ($errors)"
+                    }
+                    override fun updateProgress(progressPct: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {
+                        progress.value = progressPct
+                        status.value = "Карта: $progressPct% (зум $currentZoomLevel)"
+                    }
+                    override fun downloadStarted() {
+                        status.value = "Начинаю загрузку карты…"
+                    }
+                    override fun setPossibleTilesInArea(total: Int) {
+                        status.value = "Карта: 0% (тайлов $total)"
+                    }
+                })
+            } catch (e: Throwable) {
+                downloading.value = false
+                progress.value = null
+                status.value = "Ошибка карты: ${e.message ?: "?"}"
+            }
+        }.start()
+    }
+}
 
 @Composable
 fun RadarMap(
@@ -55,6 +111,7 @@ fun RadarMap(
             setInfoWindow(null)
         }
     }
+    LaunchedEffect(map) { OfflineMapState.lastMap = map }
 
     DisposableEffect(lifecycle, map) {
         val obs = LifecycleEventObserver { _, event ->
