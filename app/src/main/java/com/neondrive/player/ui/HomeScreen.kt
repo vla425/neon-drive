@@ -742,6 +742,7 @@ private fun CarPanel(
     var showCamDialog by remember { mutableStateOf(false) }
     var showRouteDialog by remember { mutableStateOf(false) }
     var routeAddress by remember { mutableStateOf("") }
+    var routePanelExpanded by remember { mutableStateOf(true) }
     val camDownloading by com.neondrive.player.SpeedCams.downloading.collectAsState()
     val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
     val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
@@ -780,23 +781,37 @@ private fun CarPanel(
             }
         }
         if (routeActive) {
-            Column(
-                Modifier.align(Alignment.BottomStart).padding(10.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(Color(0xCC0D0E23))
-                    .border(1.dp, Color(0x5537D7FF), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                val ns = nextStep
-                Text(ns?.text ?: (routeStatus ?: "Маршрут…"),
-                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                val rem = routeRemaining
-                if (rem != null) Text("До манёвра: ${if (rem >= 1000) String.format(java.util.Locale.US, "%.1f км", rem / 1000.0) else "$rem м"}",
-                    color = Color(0xFF7CFFB2), fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Адрес", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { showRouteDialog = true }.padding(top = 4.dp))
-                    Text("Сброс", color = Color(0xFFFF8A80), fontSize = 12.sp,
-                        modifier = Modifier.clickable { com.neondrive.player.RouteNav.clear() }.padding(top = 4.dp))
+            if (routePanelExpanded) {
+                Column(
+                    Modifier.align(Alignment.BottomStart).padding(10.dp)
+                        .clip(RoundedCornerShape(14.dp)).background(Color(0xCC0D0E23))
+                        .border(1.dp, Color(0x5537D7FF), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    val ns = nextStep
+                    Text(ns?.text ?: (routeStatus ?: "Маршрут…"),
+                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    val rem = routeRemaining
+                    if (rem != null) Text("До манёвра: ${if (rem >= 1000) String.format(java.util.Locale.US, "%.1f км", rem / 1000.0) else "$rem м"}",
+                        color = Color(0xFF7CFFB2), fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Скрыть", color = Color(0xFFA3A1BE), fontSize = 12.sp,
+                            modifier = Modifier.clickable { routePanelExpanded = false }.padding(top = 4.dp))
+                        Text("Адрес", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { showRouteDialog = true }.padding(top = 4.dp))
+                        Text("Сброс", color = Color(0xFFFF8A80), fontSize = 12.sp,
+                            modifier = Modifier.clickable { com.neondrive.player.RouteNav.clear() }.padding(top = 4.dp))
+                    }
+                }
+            } else {
+                Box(
+                    Modifier.align(Alignment.BottomStart).padding(10.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Color(0xCC0D0E23))
+                        .border(1.dp, Color(0x5537D7FF), RoundedCornerShape(12.dp))
+                        .clickable { routePanelExpanded = true }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text("Маршрут", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         } else {
