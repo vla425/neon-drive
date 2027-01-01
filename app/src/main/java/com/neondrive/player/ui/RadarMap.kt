@@ -89,51 +89,66 @@ object OfflineMapState {
         if (!downloading.compareAndSet(false, true)) return
         status.value = "Подготовка загрузки…"
         progress.value = 0
-        map.post {
+        val ctx = map.context.applicationContext
+        Thread {
             try {
-                val ctx = map.context
-                runCatching {
-                    val base = java.io.File(ctx.cacheDir, "osmdroid_tiles")
-                    if (!base.exists()) base.mkdirs()
-                    org.osmdroid.config.Configuration.getInstance().osmdroidBasePath = ctx.cacheDir
-                    org.osmdroid.config.Configuration.getInstance().osmdroidTileCache = base
-                }
+                val base = java.io.File(ctx.cacheDir, "osmdroid_tiles/Mapnik")
+                base.mkdirs()
                 val tileCount = runCatching { estimateTiles(box, zoomMin, zoomMax) }.getOrDefault(Long.MAX_VALUE)
                 if (tileCount > 12000L) {
                     downloading.value = false
                     progress.value = null
-                    status.value = "Слишком большой регион (${tileCount} тайлов). Выберите меньший район или скачайте вокруг GPS."
-                    return@post
+                    status.value = "Слишком большой регион ($tileCount тайлов). Выберите меньший район."
+                    return@Thread
                 }
-                val cm = CacheManager(map)
-                cm.downloadAreaAsync(ctx, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {
-                    override fun onTaskComplete() {
-                        downloading.value = false
-                        progress.value = 100
-                        status.value = "Офлайн-карта загружена ($label)"
+                var done = 0L
+                val total = tileCount.coerceAtLeast(1L)
+                for (z in zoomMin..zoomMax) {
+                    val n = Math.pow(2.0, z.toDouble())
+                    val x1 = ((box.lonWest + 180.0) / 360.0 * n).toInt().coerceIn(0, (n.toInt() - 1).coerceAtLeast(0))
+                    val x2 = ((box.lonEast + 180.0) / 360.0 * n).toInt().coerceIn(0, (n.toInt() - 1).coerceAtLeast(0))
+                    val latRadN = Math.toRadians(box.latNorth.coerceIn(-85.0, 85.0))
+                    val latRadS = Math.toRadians(box.latSouth.coerceIn(-85.0, 85.0))
+                    val y1 = ((1.0 - Math.log(Math.tan(latRadN) + 1.0 / Math.cos(latRadN)) / Math.PI) / 2.0 * n).toInt().coerceIn(0, (n.toInt() - 1).coerceAtLeast(0))
+                    val y2 = ((1.0 - Math.log(Math.tan(latRadS) + 1.0 / Math.cos(latRadS)) / Math.PI) / 2.0 * n).toInt().coerceIn(0, (n.toInt() - 1).coerceAtLeast(0))
+                    val xa = minOf(x1, x2); val xb = maxOf(x1, x2)
+                    val ya = minOf(y1, y2); val yb = maxOf(y1, y2)
+                    for (x in xa..xb) {
+                        for (y in ya..yb) {
+                            if (!downloading.value) return@Thread
+                            val f = java.io.File(base, "$z/$x/$y.tile")
+                            if (!f.exists() || f.length() == 0L) {
+                                runCatching {
+                                    f.parentFile?.mkdirs()
+                                    val conn = (java.net.URL("https://tile.openstreetmap.org/$z/$x/$y.png").openConnection() as java.net.HttpURLConnection).apply {
+                                        connectTimeout = 10000
+                                        readTimeout = 15000
+                                        setRequestProperty("User-Agent", "NeonDrive/15.20 (Android)")
+                                    }
+                                    if (conn.responseCode in 200..299) {
+                                        conn.inputStream.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
+                                    }
+                                    conn.disconnect()
+                                }
+                            }
+                            done++
+                            if (done % 10L == 0L || done == total) {
+                                val pct = ((done * 100L) / total).toInt().coerceIn(0, 100)
+                                progress.value = pct
+                                status.value = "Карта: $pct% (зум $z/$zoomMax, $done/$total)"
+                            }
+                        }
                     }
-                    override fun onTaskFailed(errors: Int) {
-                        downloading.value = false
-                        progress.value = null
-                        status.value = if (errors > 0) "Карта: ошибок $errors тайлов (часть загружена)" else "Ошибка загрузки карты"
-                    }
-                    override fun updateProgress(progressPct: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) {
-                        progress.value = progressPct
-                        status.value = "Карта: $progressPct% (зум $currentZoomLevel/$zoomMax)"
-                    }
-                    override fun downloadStarted() {
-                        status.value = "Начинаю загрузку карты…"
-                    }
-                    override fun setPossibleTilesInArea(total: Int) {
-                        status.value = "Карта: 0% (тайлов $total)"
-                    }
-                })
+                }
+                downloading.value = false
+                progress.value = 100
+                status.value = "Офлайн-карта загружена ($label)"
             } catch (e: Throwable) {
                 downloading.value = false
                 progress.value = null
                 status.value = "Ошибка карты: ${e.message ?: e.javaClass.simpleName}"
             }
-        }
+        }.start()
     }
 }
 
