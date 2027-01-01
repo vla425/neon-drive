@@ -1173,8 +1173,15 @@ private fun CarPanel(
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("Или скачать регион:", color = Color(0xFFD7D4EC), fontSize = 12.sp)
-                        com.neondrive.player.ui.OfflineMapState.regions.forEach { region ->
+                        Text(if (gpsLat.isFinite() && gpsLon.isFinite()) "Или регион (ближайшие по GPS сверху):" else "Или скачать регион:", color = Color(0xFFD7D4EC), fontSize = 12.sp)
+                        val sortedRegions = if (gpsLat.isFinite() && gpsLon.isFinite()) {
+                            com.neondrive.player.ui.OfflineMapState.regions.sortedBy { r ->
+                                val cLat = (r.north + r.south) / 2.0
+                                val cLon = (r.east + r.west) / 2.0
+                                kotlin.math.hypot((cLat - gpsLat) * 111.0, (cLon - gpsLon) * 111.0 * kotlin.math.cos(Math.toRadians(gpsLat)))
+                            }
+                        } else com.neondrive.player.ui.OfflineMapState.regions
+                        sortedRegions.forEach { region ->
                             TextButton(
                                 onClick = { com.neondrive.player.ui.OfflineMapState.downloadRegion(region) },
                                 enabled = !mapDownloading
