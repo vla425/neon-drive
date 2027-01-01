@@ -1220,6 +1220,9 @@ private fun CarPanel(
                 }
             )
         }
+    }
+}
+
 @Composable
 private fun HexGlyph(modifier: Modifier = Modifier) {
     Canvas(modifier) {
