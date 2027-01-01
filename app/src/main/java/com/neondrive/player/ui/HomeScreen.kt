@@ -118,6 +118,9 @@ fun HomeScreen(
     var pickFor by remember { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<String?>(null) }
     var showAllApps by remember { mutableStateOf(false) }
+    val gpsLat by com.neondrive.player.GpsState.lat.collectAsState()
+    val gpsLon by com.neondrive.player.GpsState.lon.collectAsState()
+    val gpsBearing by com.neondrive.player.GpsState.bearing.collectAsState()
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
     val osmPerm = rememberLauncherForActivityResult(
@@ -293,7 +296,7 @@ fun HomeScreen(
                         MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                             Modifier.weight(0.31f).fillMaxHeight())
                         Column(Modifier.weight(0.69f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess,
+                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing,
                                 { dx, dy -> carX += dx; carY += dy },
                                 { s -> carScale = s },
                                 { carPicker.launch("image/*") },
@@ -311,7 +314,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess,
+                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing,
                         { dx, dy -> carX += dx; carY += dy },
                         { s -> carScale = s },
                         { carPicker.launch("image/*") },
@@ -707,6 +710,9 @@ private fun CarPanel(
     limit: Int?,
     camDistance: Int?,
     navAccess: Boolean,
+    gpsLat: Double,
+    gpsLon: Double,
+    gpsBearing: Float?,
     onMoveCar: (Float, Float) -> Unit,
     onScaleCar: (Float) -> Unit,
     onPickCar: () -> Unit,
@@ -719,32 +725,23 @@ private fun CarPanel(
     val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
     val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
     val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
-    var panelW by remember { mutableStateOf(1f) }
-    var panelH by remember { mutableStateOf(1f) }
     // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
     val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
-    val carBitmap = remember(carFile, carRevision) {
-        // Фото машины может быть с телефона (тысячи пикселей) — декодируем с даунсемплингом,
-        // чтобы не занимать десятки МБ в куче слабой магнитолы.
-        carFile?.let { decodeCarBitmapSampled(it.absolutePath, 1280) }
-    }
-    val currentCarScale by rememberUpdatedState(carScale)
     Box(
-        modifier.onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
-            .clip(shape).background(Color(0xFF0C0A22)).border(1.dp, Color(0x22FFFFFF), shape)
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { onPickCar() }) }
-            .pointerInput(panelW, panelH) {
-                var zoomScale = currentCarScale
-                detectTransformGestures { _, pan, zoom, _ ->
-                    if (pan.x != 0f || pan.y != 0f) onMoveCar(pan.x / panelW, pan.y / panelH)
-                    if (zoom != 1f) {
-                        zoomScale = (zoomScale * zoom).coerceIn(0.45f, 2.2f)
-                        onScaleCar(zoomScale)
-                    }
-                }
-            }
+        modifier.clip(shape).background(Color(0xFF0C0A22)).border(1.dp, Color(0x22FFFFFF), shape)
     ) {
-        CarScene(speedKmh, eqActive, carBitmap, carX, carY, carScale, Modifier.fillMaxSize())
+        RadarMap(
+            lat = gpsLat.takeIf { it.isFinite() },
+            lon = gpsLon.takeIf { it.isFinite() },
+            bearing = gpsBearing,
+            speedKmh = speedKmh,
+            modifier = Modifier.fillMaxSize()
+        )
+        if (!gpsLat.isFinite() || !gpsLon.isFinite()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Ожидание GPS…", color = Color(0xFFB8D7FF), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
+        }
         Row(
             Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
             verticalAlignment = Alignment.CenterVertically

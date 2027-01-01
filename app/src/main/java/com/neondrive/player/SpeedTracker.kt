@@ -10,7 +10,14 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.roundToInt
+
+object GpsState {
+    val lat = MutableStateFlow(Double.NaN)
+    val lon = MutableStateFlow(Double.NaN)
+    val bearing = MutableStateFlow<Float?>(null)
+}
 
 class SpeedTracker(private val context: Context) : LocationListener {
     private val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -46,10 +53,11 @@ class SpeedTracker(private val context: Context) : LocationListener {
         val ms = if (location.hasSpeed()) location.speed else 0f
         kmh = if (ms < 0.8f) 0 else (ms * 3.6f).roundToInt()
         lastFix = SystemClock.elapsedRealtime()
-        SpeedLimitOsm.onLocation(
-            context, location.latitude, location.longitude,
-            if (location.hasBearing() && ms > 1.0f) location.bearing else null
-        )
+        val bear = if (location.hasBearing() && ms > 1.0f) location.bearing else null
+        GpsState.lat.value = location.latitude
+        GpsState.lon.value = location.longitude
+        if (bear != null) GpsState.bearing.value = bear
+        SpeedLimitOsm.onLocation(context, location.latitude, location.longitude, bear)
         SpeedCams.onLocation(location.latitude, location.longitude)
     }
 

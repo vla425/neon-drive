@@ -21,8 +21,8 @@ android {
         applicationId = "com.neondrive.player"
         minSdk = 23
         targetSdk = 35
-        versionCode = 214
-        versionName = "15.00"
+        versionCode = 215
+        versionName = "15.01"
         // Магнитолы почти всегда ARM; x86/x86_64 библиотеки им не нужны.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -69,5 +69,6 @@ dependencies {
     implementation("androidx.media3:media3-common:1.5.1")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
