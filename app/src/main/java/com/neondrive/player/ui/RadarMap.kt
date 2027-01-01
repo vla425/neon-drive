@@ -37,16 +37,17 @@ object OfflineMapState {
         val zoomMin: Int = 10, val zoomMax: Int = 15)
 
     val regions = listOf(
-        Region("ХМАО — весь округ", 66.5, 86.0, 58.5, 59.5, 6, 10),
-        Region("ХМАО (Сургут/Нефтеюганск)", 62.5, 76.5, 60.0, 72.0, 8, 15),
-        Region("ХМАО (Ханты-Мансийск)", 61.8, 70.5, 60.2, 68.0, 8, 15),
-        Region("ХМАО (Нижневартовск)", 61.5, 78.5, 60.2, 76.0, 8, 15),
-        Region("ЯНАО (Новый Уренгой/Надым)", 66.5, 78.5, 63.5, 72.0, 8, 14),
-        Region("Тюменская обл. (Тюмень)", 57.8, 66.5, 56.5, 64.5, 8, 15),
-        Region("Свердловская (Екатеринбург)", 57.5, 61.5, 56.3, 59.5, 8, 15),
-        Region("Москва и МО", 56.2, 38.8, 55.1, 36.8, 8, 15),
-        Region("СПб и Ленобласть", 60.5, 31.5, 59.5, 29.0, 8, 15),
-        Region("Россия (обзор, зум 4–8)", 72.0, 170.0, 41.0, 19.0, 4, 8)
+        Region("ХМАО — весь округ (обзор)", 66.5, 86.0, 58.5, 59.5, 6, 9),
+        Region("ХМАО (Сургут/Нефтеюганск)", 61.6, 74.0, 61.0, 72.8, 8, 12),
+        Region("ХМАО (Сургут/Нефтеюганск, детально)", 61.4, 73.8, 61.1, 73.0, 10, 14),
+        Region("ХМАО (Ханты-Мансийск)", 61.5, 69.8, 60.6, 68.5, 8, 14),
+        Region("ХМАО (Нижневартовск)", 61.2, 77.8, 60.6, 76.2, 8, 14),
+        Region("ЯНАО (Новый Уренгой/Надым)", 66.5, 78.5, 63.5, 72.0, 8, 12),
+        Region("Тюменская обл. (Тюмень)", 57.5, 66.0, 56.8, 65.0, 8, 14),
+        Region("Свердловская (Екатеринбург)", 57.2, 61.2, 56.5, 60.0, 8, 14),
+        Region("Москва и МО", 56.1, 38.5, 55.2, 37.0, 8, 14),
+        Region("СПб и Ленобласть", 60.2, 30.8, 59.7, 29.8, 8, 14),
+        Region("Россия (обзор, зум 4–6)", 72.0, 170.0, 41.0, 19.0, 4, 6)
     )
 
     fun downloadAround(lat: Double, lon: Double, radiusKm: Double = 20.0) {
@@ -77,11 +78,11 @@ object OfflineMapState {
                     org.osmdroid.config.Configuration.getInstance().osmdroidTileCache = base
                 }
                 val cm = CacheManager(map)
-                val tileCount = cm.possibleTilesInArea(box, zoomMin, zoomMax)
-                if (tileCount > 20000) {
+                val tileCount = runCatching { cm.possibleTilesInArea(box, zoomMin, zoomMax) }.getOrDefault(Int.MAX_VALUE)
+                if (tileCount > 12000) {
                     downloading.value = false
                     progress.value = null
-                    status.value = "Слишком большой регион ($tileCount тайлов). Выберите меньший район/зум."
+                    status.value = "Слишком большой регион ($tileCount тайлов). Выберите меньший район."
                     return@post
                 }
                 cm.downloadAreaAsync(ctx, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {
