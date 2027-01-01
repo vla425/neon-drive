@@ -1042,22 +1042,24 @@ private fun CarPanel(
                             Text("$pct%", color = Color(0xFF7CFFB2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Row {
-                            TextButton(
-                                onClick = {
-                                    val lat = gpsLat
-                                    val lon = gpsLon
-                                    if (lat.isFinite() && lon.isFinite()) {
-                                        com.neondrive.player.ui.OfflineMapState.downloadAround(lat, lon)
-                                    } else {
-                                        com.neondrive.player.ui.OfflineMapState.status.value = "Нет GPS-позиции"
-                                    }
-                                },
-                                enabled = !mapDownloading
-                            ) {
-                                Text(if (mapDownloading) "Загрузка карты…" else "Скачать карту",
-                                    color = if (mapDownloading) Color(0xFF8F8CA8) else Color(0xFF7CFFB2),
-                                    fontWeight = FontWeight.Bold)
+                        Text("Скачать регион вокруг GPS:", color = Color(0xFFD7D4EC), fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(10 to "10 км", 25 to "25 км", 50 to "50 км").forEach { (km, label) ->
+                                TextButton(
+                                    onClick = {
+                                        val lat = gpsLat
+                                        val lon = gpsLon
+                                        if (lat.isFinite() && lon.isFinite()) {
+                                            com.neondrive.player.ui.OfflineMapState.downloadAround(lat, lon, km.toDouble())
+                                        } else {
+                                            com.neondrive.player.ui.OfflineMapState.status.value = "Нет GPS-позиции"
+                                        }
+                                    },
+                                    enabled = !mapDownloading
+                                ) {
+                                    Text(label, color = if (mapDownloading) Color(0xFF8F8CA8) else Color(0xFF7CFFB2),
+                                        fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }

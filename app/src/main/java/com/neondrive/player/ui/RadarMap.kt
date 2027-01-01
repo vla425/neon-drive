@@ -33,7 +33,7 @@ object OfflineMapState {
     val progress = MutableStateFlow<Int?>(null)
     @Volatile var lastMap: MapView? = null
 
-    fun downloadAround(lat: Double, lon: Double) {
+    fun downloadAround(lat: Double, lon: Double, radiusKm: Double = 20.0) {
         val map = lastMap ?: run {
             status.value = "Карта ещё не открыта"
             return
@@ -42,11 +42,10 @@ object OfflineMapState {
         Thread {
             try {
                 val cm = CacheManager(map)
-                val radiusKm = 12.0
                 val dLat = radiusKm / 111.0
                 val dLon = radiusKm / (111.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2))
                 val box = BoundingBox(lat + dLat, lon + dLon, lat - dLat, lon - dLon)
-                val zoomMin = 12
+                val zoomMin = 11
                 val zoomMax = 16
                 status.value = "Скачиваю карту…"
                 progress.value = 0
