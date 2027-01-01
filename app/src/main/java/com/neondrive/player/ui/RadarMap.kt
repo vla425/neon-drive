@@ -33,7 +33,30 @@ object OfflineMapState {
     val progress = MutableStateFlow<Int?>(null)
     @Volatile var lastMap: MapView? = null
 
+    data class Region(val name: String, val north: Double, val east: Double, val south: Double, val west: Double)
+
+    val regions = listOf(
+        Region("ХМАО (Сургут/Нефтеюганск)", 62.5, 76.5, 60.0, 72.0),
+        Region("ХМАО (Ханты-Мансийск)", 61.8, 70.5, 60.2, 68.0),
+        Region("ХМАО (Нижневартовск)", 61.5, 78.5, 60.2, 76.0),
+        Region("ЯНАО (Новый Уренгой/Надым)", 66.5, 78.5, 63.5, 72.0),
+        Region("Тюменская обл. (Тюмень)", 57.8, 66.5, 56.5, 64.5),
+        Region("Свердловская (Екатеринбург)", 57.5, 61.5, 56.3, 59.5),
+        Region("Москва и МО", 56.2, 38.8, 55.1, 36.8),
+        Region("СПб и Ленобласть", 60.5, 31.5, 59.5, 29.0)
+    )
+
     fun downloadAround(lat: Double, lon: Double, radiusKm: Double = 20.0) {
+        val dLat = radiusKm / 111.0
+        val dLon = radiusKm / (111.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2))
+        downloadBox(BoundingBox(lat + dLat, lon + dLon, lat - dLat, lon - dLon), "радиус ${radiusKm.toInt()} км")
+    }
+
+    fun downloadRegion(region: Region) {
+        downloadBox(BoundingBox(region.north, region.east, region.south, region.west), region.name)
+    }
+
+    private fun downloadBox(box: BoundingBox, label: String) {
         val map = lastMap ?: run {
             status.value = "Карта ещё не открыта"
             return
@@ -42,18 +65,15 @@ object OfflineMapState {
         Thread {
             try {
                 val cm = CacheManager(map)
-                val dLat = radiusKm / 111.0
-                val dLon = radiusKm / (111.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2))
-                val box = BoundingBox(lat + dLat, lon + dLon, lat - dLat, lon - dLon)
-                val zoomMin = 11
-                val zoomMax = 16
+                val zoomMin = 10
+                val zoomMax = 15
                 status.value = "Скачиваю карту…"
                 progress.value = 0
                 cm.downloadAreaAsync(map.context, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {
                     override fun onTaskComplete() {
                         downloading.value = false
                         progress.value = 100
-                        status.value = "Офлайн-карта загружена (радиус ${radiusKm.toInt()} км)"
+                        status.value = "Офлайн-карта загружена ($label)"
                     }
                     override fun onTaskFailed(errors: Int) {
                         downloading.value = false

@@ -1152,7 +1152,7 @@ private fun CarPanel(
                             Text("$pct%", color = Color(0xFF7CFFB2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("Скачать регион вокруг GPS:", color = Color(0xFFD7D4EC), fontSize = 12.sp)
+                        Text("Скачать вокруг GPS:", color = Color(0xFFD7D4EC), fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(10 to "10 км", 25 to "25 км", 50 to "50 км").forEach { (km, label) ->
                                 TextButton(
@@ -1170,6 +1170,17 @@ private fun CarPanel(
                                     Text(label, color = if (mapDownloading) Color(0xFF8F8CA8) else Color(0xFF7CFFB2),
                                         fontWeight = FontWeight.Bold)
                                 }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Или скачать регион:", color = Color(0xFFD7D4EC), fontSize = 12.sp)
+                        com.neondrive.player.ui.OfflineMapState.regions.forEach { region ->
+                            TextButton(
+                                onClick = { com.neondrive.player.ui.OfflineMapState.downloadRegion(region) },
+                                enabled = !mapDownloading
+                            ) {
+                                Text(region.name, color = if (mapDownloading) Color(0xFF8F8CA8) else Color(0xFF7CFFB2),
+                                    fontSize = 12.sp)
                             }
                         }
                     }
