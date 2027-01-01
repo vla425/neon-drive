@@ -121,13 +121,6 @@ fun HomeScreen(
     var showLauncherSettings by remember { mutableStateOf(false) }
     var showMapDialog by remember { mutableStateOf(false) }
     var showCamDialog by remember { mutableStateOf(false) }
-    val camDownloading by com.neondrive.player.SpeedCams.downloading.collectAsState()
-    val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
-    val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
-    val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
-    val mapDownloading by com.neondrive.player.ui.OfflineMapState.downloading.collectAsState()
-    val mapStatus by com.neondrive.player.ui.OfflineMapState.status.collectAsState()
-    val mapProgress by com.neondrive.player.ui.OfflineMapState.progress.collectAsState()
     val gpsLat by com.neondrive.player.GpsState.lat.collectAsState()
     val gpsLon by com.neondrive.player.GpsState.lon.collectAsState()
     val gpsBearing by com.neondrive.player.GpsState.bearing.collectAsState()
@@ -205,7 +198,6 @@ fun HomeScreen(
     val osmLimit = osmInfo?.value
     val camLimit by com.neondrive.player.SpeedCams.limit.collectAsState()
     val camDistance by com.neondrive.player.SpeedCams.distance.collectAsState()
-    val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
     // Слабое число из уведомления навигатора учитываем только если оно совпадает с OSM.
     val navWeakOk = navWeak?.takeIf { w -> osmLimit != null && kotlin.math.abs(w - osmLimit) <= 10 }
     // Камера важнее всего; затем явный лимит навигатора; затем OSM (тег или дефолт); затем слабый сигнал.
@@ -888,13 +880,6 @@ private fun CarPanel(
     var showRouteDialog by remember { mutableStateOf(false) }
     var routeAddress by remember { mutableStateOf("") }
     var routePanelExpanded by remember { mutableStateOf(true) }
-    val camDownloading by com.neondrive.player.SpeedCams.downloading.collectAsState()
-    val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
-    val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
-    val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
-    val mapDownloading by com.neondrive.player.ui.OfflineMapState.downloading.collectAsState()
-    val mapStatus by com.neondrive.player.ui.OfflineMapState.status.collectAsState()
-    val mapProgress by com.neondrive.player.ui.OfflineMapState.progress.collectAsState()
     // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
     val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
     val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
