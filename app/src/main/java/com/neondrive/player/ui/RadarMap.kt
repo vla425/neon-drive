@@ -33,30 +33,33 @@ object OfflineMapState {
     val progress = MutableStateFlow<Int?>(null)
     @Volatile var lastMap: MapView? = null
 
-    data class Region(val name: String, val north: Double, val east: Double, val south: Double, val west: Double)
+    data class Region(val name: String, val north: Double, val east: Double, val south: Double, val west: Double,
+        val zoomMin: Int = 10, val zoomMax: Int = 15)
 
     val regions = listOf(
-        Region("ХМАО (Сургут/Нефтеюганск)", 62.5, 76.5, 60.0, 72.0),
-        Region("ХМАО (Ханты-Мансийск)", 61.8, 70.5, 60.2, 68.0),
-        Region("ХМАО (Нижневартовск)", 61.5, 78.5, 60.2, 76.0),
-        Region("ЯНАО (Новый Уренгой/Надым)", 66.5, 78.5, 63.5, 72.0),
-        Region("Тюменская обл. (Тюмень)", 57.8, 66.5, 56.5, 64.5),
-        Region("Свердловская (Екатеринбург)", 57.5, 61.5, 56.3, 59.5),
-        Region("Москва и МО", 56.2, 38.8, 55.1, 36.8),
-        Region("СПб и Ленобласть", 60.5, 31.5, 59.5, 29.0)
+        Region("ХМАО — весь округ", 66.5, 86.0, 58.5, 59.5, 6, 12),
+        Region("ХМАО (Сургут/Нефтеюганск)", 62.5, 76.5, 60.0, 72.0, 8, 15),
+        Region("ХМАО (Ханты-Мансийск)", 61.8, 70.5, 60.2, 68.0, 8, 15),
+        Region("ХМАО (Нижневартовск)", 61.5, 78.5, 60.2, 76.0, 8, 15),
+        Region("ЯНАО (Новый Уренгой/Надым)", 66.5, 78.5, 63.5, 72.0, 8, 14),
+        Region("Тюменская обл. (Тюмень)", 57.8, 66.5, 56.5, 64.5, 8, 15),
+        Region("Свердловская (Екатеринбург)", 57.5, 61.5, 56.3, 59.5, 8, 15),
+        Region("Москва и МО", 56.2, 38.8, 55.1, 36.8, 8, 15),
+        Region("СПб и Ленобласть", 60.5, 31.5, 59.5, 29.0, 8, 15),
+        Region("Россия (обзор, зум 4–9)", 72.0, 170.0, 41.0, 19.0, 4, 9)
     )
 
     fun downloadAround(lat: Double, lon: Double, radiusKm: Double = 20.0) {
         val dLat = radiusKm / 111.0
         val dLon = radiusKm / (111.0 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.2))
-        downloadBox(BoundingBox(lat + dLat, lon + dLon, lat - dLat, lon - dLon), "радиус ${radiusKm.toInt()} км")
+        downloadBox(BoundingBox(lat + dLat, lon + dLon, lat - dLat, lon - dLon), "радиус ${radiusKm.toInt()} км", 10, 16)
     }
 
     fun downloadRegion(region: Region) {
-        downloadBox(BoundingBox(region.north, region.east, region.south, region.west), region.name)
+        downloadBox(BoundingBox(region.north, region.east, region.south, region.west), region.name, region.zoomMin, region.zoomMax)
     }
 
-    private fun downloadBox(box: BoundingBox, label: String) {
+    private fun downloadBox(box: BoundingBox, label: String, zoomMin: Int, zoomMax: Int) {
         val map = lastMap ?: run {
             status.value = "Карта ещё не открыта"
             return
@@ -65,8 +68,6 @@ object OfflineMapState {
         Thread {
             try {
                 val cm = CacheManager(map)
-                val zoomMin = 10
-                val zoomMax = 15
                 status.value = "Скачиваю карту…"
                 progress.value = 0
                 cm.downloadAreaAsync(map.context, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {

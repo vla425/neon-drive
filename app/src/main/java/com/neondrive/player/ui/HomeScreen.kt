@@ -1098,7 +1098,7 @@ private fun CarPanel(
                     Text("Камеры и офлайн-карта", color = Color.White, fontWeight = FontWeight.Bold)
                 },
                 text = {
-                    Column {
+                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
                         Text("В базе: $camCount камер", color = Color(0xFF00E5FF),
                             fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
