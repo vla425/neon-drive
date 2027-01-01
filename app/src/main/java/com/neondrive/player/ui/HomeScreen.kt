@@ -127,6 +127,7 @@ fun HomeScreen(
     val routeRemaining by com.neondrive.player.RouteNav.remainingM.collectAsState()
     val routeStatus by com.neondrive.player.RouteNav.status.collectAsState()
     val routeActive by com.neondrive.player.RouteNav.active.collectAsState()
+    val context = LocalContext.current
     LaunchedEffect(Unit) { com.neondrive.player.RouteNav.initTts(context) }
     LaunchedEffect(gpsLat, gpsLon, routeActive) {
         if (routeActive && gpsLat.isFinite() && gpsLon.isFinite()) {
@@ -134,7 +135,6 @@ fun HomeScreen(
         }
     }
     var now by remember { mutableStateOf(Date()) }
-    val context = LocalContext.current
     val osmPerm = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { ok -> if (ok) com.neondrive.player.SpeedLimitOsm.begin(context) }
