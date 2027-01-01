@@ -1122,11 +1122,11 @@ private fun CarPanel(
                                 }
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("$pct%", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Прогресс камер: $pct%", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
 
                         Spacer(Modifier.height(14.dp))
-                        Text("Офлайн-карта (район вокруг вас)", color = Color(0xFF7CFFB2),
+                        Text("Офлайн-карта (район/регион)", color = Color(0xFF7CFFB2),
                             fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -1149,7 +1149,7 @@ private fun CarPanel(
                                 }
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("$pct%", color = Color(0xFF7CFFB2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Прогресс карты: $pct%", color = Color(0xFF7CFFB2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("Скачать вокруг GPS:", color = Color(0xFFD7D4EC), fontSize = 12.sp)
