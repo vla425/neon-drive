@@ -694,49 +694,6 @@ private fun decodeCarBitmapSampled(path: String, maxDim: Int): ImageBitmap? = ru
     BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
 }.getOrNull()
 
-private fun ensureOverspeedBeep(ctx: Context): File? {
-    val file = File(ctx.cacheDir, "overspeed_beep_v1.wav")
-    if (file.exists() && file.length() > 2000) return file
-    return runCatching {
-        val sampleRate = 44100
-        val totalSamples = sampleRate * 900 / 1000
-        val pcm = ShortArray(totalSamples)
-        fun tone(startMs: Int, durMs: Int, freq: Double) {
-            val s0 = startMs * sampleRate / 1000
-            val s1 = ((startMs + durMs) * sampleRate / 1000).coerceAtMost(totalSamples)
-            val n = (s1 - s0).coerceAtLeast(1)
-            for (i in s0 until s1) {
-                val idx = i - s0
-                val t = idx.toDouble() / sampleRate
-                val edge = minOf(idx, n - 1 - idx).toDouble() / (sampleRate * 0.012)
-                val env = edge.coerceIn(0.0, 1.0)
-                pcm[i] = (sin(2.0 * Math.PI * freq * t) * 28000.0 * env).toInt().toShort()
-            }
-        }
-        tone(0, 280, 1000.0)
-        tone(400, 280, 1000.0)
-        val tmp = File(ctx.cacheDir, "overspeed_beep_v1.tmp")
-        tmp.outputStream().use { out ->
-            fun le16(v: Int) { out.write(v and 0xFF); out.write((v shr 8) and 0xFF) }
-            fun le32(v: Int) {
-                out.write(v and 0xFF); out.write((v shr 8) and 0xFF)
-                out.write((v shr 16) and 0xFF); out.write((v shr 24) and 0xFF)
-            }
-            val dataSize = pcm.size * 2
-            le32(0x46464952); le32(36 + dataSize); le32(0x45564157)
-            le32(0x20746D66); le32(16); le16(1); le16(1)
-            le32(sampleRate); le32(sampleRate * 2); le16(2); le16(16)
-            le32(0x61746164); le32(dataSize)
-            for (v in pcm) {
-                val u = v.toInt()
-                out.write(u and 0xFF); out.write((u shr 8) and 0xFF)
-            }
-        }
-        if (file.exists()) file.delete()
-        if (tmp.renameTo(file)) file else tmp
-    }.getOrNull()
-}
-
 @Composable
 private fun CarPanel(
     speedKmh: Int?,
@@ -764,52 +721,8 @@ private fun CarPanel(
     val camCount by com.neondrive.player.SpeedCams.count.collectAsState()
     var panelW by remember { mutableStateOf(1f) }
     var panelH by remember { mutableStateOf(1f) }
-    val overSpeed = limit != null && (speedKmh ?: 0) > limit
-    LaunchedEffect(overSpeed, camCtx) {
-        if (!overSpeed) return@LaunchedEffect
-        val beepFile = ensureOverspeedBeep(camCtx)
-        val player = beepFile?.let { file ->
-            runCatching {
-                val mp = android.media.MediaPlayer()
-                mp.setAudioAttributes(
-                    android.media.AudioAttributes.Builder()
-                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                mp.setDataSource(file.absolutePath)
-                mp.setVolume(1f, 1f)
-                mp.isLooping = false
-                mp.prepare()
-                mp.start()
-                mp
-            }.getOrNull()
-        }
-        if (player != null) {
-            try {
-                delay(1000)
-            } finally {
-                runCatching { if (player.isPlaying) player.stop() }
-                runCatching { player.release() }
-            }
-        } else {
-            val tone = runCatching {
-                android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 100)
-            }.getOrNull()
-            if (tone != null) {
-                try {
-                    runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
-                    delay(400)
-                    runCatching { tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 280) }
-                    delay(600)
-                } finally {
-                    runCatching { tone.release() }
-                }
-            } else {
-                delay(1000)
-            }
-        }
-    }
+    // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
+    val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
     val carBitmap = remember(carFile, carRevision) {
         // Фото машины может быть с телефона (тысячи пикселей) — декодируем с даунсемплингом,
         // чтобы не занимать десятки МБ в куче слабой магнитолы.
