@@ -220,11 +220,11 @@ object RouteNav {
         when {
             remain in 250..400 && !announcedFar -> {
                 announcedFar = true
-                speak(ctx, "Через ${roundRemain(rem)} ${ns.text}")
+                speak(ctx, "Через ${roundRemain(remain)} ${ns.text}")
             }
             remain in 60..150 && !announcedNear -> {
                 announcedNear = true
-                speak(ctx, "Через ${roundRemain(rem)} ${ns.text}")
+                speak(ctx, "Через ${roundRemain(remain)} ${ns.text}")
             }
             remain <= 30 && announcedNear -> {
                 // финальное напоминание один раз
