@@ -90,18 +90,35 @@ object RouteNav {
         status.value = "Строю маршрут…"
         Thread {
             try {
-                val url = "https://router.project-osrm.org/route/v1/driving/" +
-                    "$fromLon,$fromLat;$destLon,$destLat?overview=full&geometries=geojson&steps=true&locale=ru"
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12000
-                    readTimeout = 15000
-                    setRequestProperty("User-Agent", "NeonDrive/15.02")
+                val urls = listOf(
+                    "https://router.project-osrm.org/route/v1/driving/",
+                    "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
+                )
+                var body: String? = null
+                var lastErr: String? = null
+                for (base in urls) {
+                    try {
+                        val url = base +
+                            "$fromLon,$fromLat;$destLon,$destLat?overview=full&geometries=geojson&steps=true"
+                        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 12000
+                            readTimeout = 15000
+                            setRequestProperty("User-Agent", "NeonDrive/15.05")
+                        }
+                        val code = conn.responseCode
+                        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                            ?.bufferedReader()?.use { it.readText() } ?: ""
+                        conn.disconnect()
+                        if (code in 200..299 && text.contains("\"code\"")) { body = text; break }
+                        lastErr = "HTTP $code"
+                    } catch (e: Throwable) {
+                        lastErr = e.message ?: "сеть"
+                    }
                 }
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
+                if (body == null) throw RuntimeException(lastErr ?: "роутер недоступен")
                 val root = JSONObject(body)
                 if (root.optString("code") != "Ok") {
-                    status.value = "Нет маршрута"
+                    status.value = "Нет маршрута: ${root.optString("code")}"
                     return@Thread
                 }
                 val route = root.getJSONArray("routes").getJSONObject(0)

@@ -199,11 +199,18 @@ fun HomeScreen(
     // Камера важнее всего; затем явный лимит навигатора; затем OSM (тег или дефолт); затем слабый сигнал.
     val liveLimit: Int? = camLimit ?: navLimit ?: osmLimit ?: navWeakOk
     var lastLimit by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(liveLimit) {
+    LaunchedEffect(liveLimit, speedKmh) {
         if (liveLimit != null && liveLimit in 5..180) {
-            lastLimit = liveLimit
+            val moving = (speedKmh ?: 0) >= 5
+            if (moving || lastLimit == null || lastLimit == liveLimit) {
+                lastLimit = liveLimit
+            } else {
+                // На месте GPS прыгает и лимит может мигать 30/60 — ждём подтверждения.
+                delay(5000)
+                lastLimit = liveLimit
+            }
         } else if (liveLimit == null) {
-            delay(5000)
+            delay(8000)
             if (liveLimit == null) lastLimit = null
         }
     }
