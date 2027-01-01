@@ -508,6 +508,13 @@ object SpeedLimitOsm {
                 } ?: continue
                 // Явный maxspeed важнее предположения; низкий класс дороги получает штраф.
                 val explicit = w.max != null || w.maxForward != null || w.maxBackward != null
+                // Дефолт 60 для service/residential/unclassified — это догадка, из-за неё
+                // лимит «залипает» на 60 рядом с дворами/проездами. Без явного maxspeed
+                // такие дороги не считаем надёжным источником (кроме living_street: там 20).
+                if (!explicit) {
+                    val cls = w.highway.substringBefore("_link")
+                    if (cls in setOf("service", "residential", "unclassified", "road", "track")) continue
+                }
                 val score = d * 1.1 + align * 0.3 + classPenalty(w.highway) +
                     (if (explicit) 0.0 else 30.0)
                 if (score < bestScore) {

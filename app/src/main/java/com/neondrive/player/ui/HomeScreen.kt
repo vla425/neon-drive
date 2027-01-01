@@ -760,7 +760,7 @@ private fun CarPanel(
                     Text("км/ч", color = Color(0xFFA0A0B8), fontSize = 13.sp)
                 }
             }
-            if (limit != null) {
+            if (limit != null || camDistance != null) {
                 val over = overSpeed
                 Box(
                     Modifier.size(92.dp).offset(x = (-18).dp).clip(CircleShape)
@@ -771,10 +771,12 @@ private fun CarPanel(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
-                        Text(limit.toString(), color = if (over) Color.White else Color(0xFF101018),
-                            fontSize = if (camDistance != null) 29.sp else 35.sp,
-                            lineHeight = if (camDistance != null) 29.sp else 35.sp,
-                            fontWeight = FontWeight.Bold)
+                        if (limit != null) {
+                            Text(limit.toString(), color = if (over) Color.White else Color(0xFF101018),
+                                fontSize = if (camDistance != null) 29.sp else 35.sp,
+                                lineHeight = if (camDistance != null) 29.sp else 35.sp,
+                                fontWeight = FontWeight.Bold)
+                        }
                         if (camDistance != null) {
                             Text("камера",
                                 color = if (over) Color.White else Color(0xFFB00020),
