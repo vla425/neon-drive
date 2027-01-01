@@ -17,12 +17,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
 
 object OfflineMapState {
     val downloading = MutableStateFlow(false)
@@ -47,7 +50,8 @@ object OfflineMapState {
                 val zoomMax = 16
                 status.value = "Скачиваю карту…"
                 progress.value = 0
-                cm.downloadAreaAsync(map.context, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {                    override fun onTaskComplete() {
+                cm.downloadAreaAsync(map.context, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {
+                    override fun onTaskComplete() {
                         downloading.value = false
                         progress.value = 100
                         status.value = "Офлайн-карта загружена (радиус ${radiusKm.toInt()} км)"
@@ -83,6 +87,9 @@ fun RadarMap(
     lon: Double?,
     bearing: Float?,
     speedKmh: Int?,
+    routePoints: List<Pair<Double, Double>> = emptyList(),
+    destination: Pair<Double, Double>? = null,
+    onLongPress: ((Double, Double) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
@@ -111,7 +118,31 @@ fun RadarMap(
             setInfoWindow(null)
         }
     }
-    LaunchedEffect(map) { OfflineMapState.lastMap = map }
+    val destMarker = remember {
+        Marker(map).apply {
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            title = "Цель"
+            setInfoWindow(null)
+        }
+    }
+    val routeLine = remember {
+        Polyline(map).apply {
+            outlinePaint.color = 0xFF37D7FF.toInt()
+            outlinePaint.strokeWidth = 10f
+            outlinePaint.isAntiAlias = true
+        }
+    }
+    val onLongPressRef = remember { androidx.compose.runtime.mutableStateOf(onLongPress) }
+    LaunchedEffect(onLongPress) { onLongPressRef.value = onLongPress }
+    val eventsOverlay = remember {
+        MapEventsOverlay(object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean = false
+            override fun longPressHelper(p: GeoPoint?): Boolean {
+                if (p != null) onLongPressRef.value?.invoke(p.latitude, p.longitude)
+                return p != null
+            }
+        })
+    }
 
     DisposableEffect(lifecycle, map) {
         val obs = LifecycleEventObserver { _, event ->
@@ -128,9 +159,13 @@ fun RadarMap(
         }
     }
 
+    LaunchedEffect(map) { OfflineMapState.lastMap = map }
+
     LaunchedEffect(lat, lon, bearing, speedKmh) {
         if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite()) return@LaunchedEffect
         val point = GeoPoint(lat, lon)
+        if (map.overlays.none { it === eventsOverlay }) map.overlays.add(0, eventsOverlay)
+        if (map.overlays.none { it === routeLine }) map.overlays.add(routeLine)
         if (map.overlays.none { it === marker }) map.overlays.add(marker)
         marker.position = point
         marker.icon = directionIcon(ctx, bearing ?: 0f)
@@ -145,6 +180,25 @@ fun RadarMap(
             map.controller.setZoom(targetZoom)
         }
         map.controller.animateTo(point)
+        map.invalidate()
+    }
+
+    LaunchedEffect(routePoints) {
+        if (routePoints.isEmpty()) {
+            routeLine.setPoints(emptyList())
+        } else {
+            routeLine.setPoints(routePoints.map { GeoPoint(it.first, it.second) })
+        }
+        map.invalidate()
+    }
+
+    LaunchedEffect(destination) {
+        if (destination == null) {
+            if (map.overlays.contains(destMarker)) map.overlays.remove(destMarker)
+        } else {
+            destMarker.position = GeoPoint(destination.first, destination.second)
+            if (!map.overlays.contains(destMarker)) map.overlays.add(destMarker)
+        }
         map.invalidate()
     }
 
@@ -164,11 +218,9 @@ private fun directionIcon(ctx: Context, bearing: Float): android.graphics.drawab
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val cx = size / 2f
     val cy = size / 2f
-    // outer glow
     p.style = Paint.Style.FILL
     p.color = 0x5537D7FF.toInt()
     c.drawCircle(cx, cy, size * 0.42f, p)
-    // direction arrow
     c.save()
     c.rotate(rounded, cx, cy)
     val path = Path()
@@ -184,7 +236,6 @@ private fun directionIcon(ctx: Context, bearing: Float): android.graphics.drawab
     p.color = 0xFFFFFFFF.toInt()
     c.drawPath(path, p)
     c.restore()
-    // center dot
     p.style = Paint.Style.FILL
     p.color = 0xFFFFFFFF.toInt()
     c.drawCircle(cx, cy, size * 0.06f, p)

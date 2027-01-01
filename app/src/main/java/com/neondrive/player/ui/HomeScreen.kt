@@ -121,6 +121,18 @@ fun HomeScreen(
     val gpsLat by com.neondrive.player.GpsState.lat.collectAsState()
     val gpsLon by com.neondrive.player.GpsState.lon.collectAsState()
     val gpsBearing by com.neondrive.player.GpsState.bearing.collectAsState()
+    val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
+    val routeDest by com.neondrive.player.RouteNav.destination.collectAsState()
+    val nextStep by com.neondrive.player.RouteNav.nextStep.collectAsState()
+    val routeRemaining by com.neondrive.player.RouteNav.remainingM.collectAsState()
+    val routeStatus by com.neondrive.player.RouteNav.status.collectAsState()
+    val routeActive by com.neondrive.player.RouteNav.active.collectAsState()
+    LaunchedEffect(Unit) { com.neondrive.player.RouteNav.initTts(context) }
+    LaunchedEffect(gpsLat, gpsLon, routeActive) {
+        if (routeActive && gpsLat.isFinite() && gpsLon.isFinite()) {
+            com.neondrive.player.RouteNav.onLocation(context, gpsLat, gpsLon)
+        }
+    }
     var now by remember { mutableStateOf(Date()) }
     val context = LocalContext.current
     val osmPerm = rememberLauncherForActivityResult(
@@ -721,6 +733,8 @@ private fun CarPanel(
     val shape = RoundedCornerShape(26.dp)
     val camCtx = LocalContext.current
     var showCamDialog by remember { mutableStateOf(false) }
+    var showRouteDialog by remember { mutableStateOf(false) }
+    var routeAddress by remember { mutableStateOf("") }
     val camDownloading by com.neondrive.player.SpeedCams.downloading.collectAsState()
     val camStatus by com.neondrive.player.SpeedCams.status.collectAsState()
     val camProgress by com.neondrive.player.SpeedCams.progress.collectAsState()
@@ -730,6 +744,12 @@ private fun CarPanel(
     val mapProgress by com.neondrive.player.ui.OfflineMapState.progress.collectAsState()
     // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
     val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
+    val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
+    val routeDest by com.neondrive.player.RouteNav.destination.collectAsState()
+    val nextStep by com.neondrive.player.RouteNav.nextStep.collectAsState()
+    val routeRemaining by com.neondrive.player.RouteNav.remainingM.collectAsState()
+    val routeActive by com.neondrive.player.RouteNav.active.collectAsState()
+    val routeStatus by com.neondrive.player.RouteNav.status.collectAsState()
     Box(
         modifier.clip(shape).background(Color(0xFF0C0A22)).border(1.dp, Color(0x22FFFFFF), shape)
     ) {
@@ -738,11 +758,39 @@ private fun CarPanel(
             lon = gpsLon.takeIf { it.isFinite() },
             bearing = gpsBearing,
             speedKmh = speedKmh,
+            routePoints = routePoints,
+            destination = routeDest,
+            onLongPress = null,
             modifier = Modifier.fillMaxSize()
         )
         if (!gpsLat.isFinite() || !gpsLon.isFinite()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Ожидание GPS…", color = Color(0xFFB8D7FF), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(10.dp)
+                .clip(RoundedCornerShape(14.dp)).background(Color(0xCC0D0E23))
+                .border(1.dp, Color(0x5537D7FF), RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            if (routeActive) {
+                val ns = nextStep
+                Text(ns?.text ?: (routeStatus ?: "Маршрут…"),
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                val rem = routeRemaining
+                if (rem != null) Text("До манёвра: ${if (rem >= 1000) String.format(java.util.Locale.US, "%.1f км", rem / 1000.0) else "$rem м"}",
+                    color = Color(0xFF7CFFB2), fontSize = 11.sp)
+            } else {
+                Text("Навигация: введите адрес назначения", color = Color(0xFFB8D7FF), fontSize = 11.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Адрес", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { showRouteDialog = true }.padding(top = 4.dp))
+                if (routeActive) {
+                    Text("Сброс", color = Color(0xFFFF8A80), fontSize = 12.sp,
+                        modifier = Modifier.clickable { com.neondrive.player.RouteNav.clear() }.padding(top = 4.dp))
+                }
             }
         }
         Row(
@@ -893,6 +941,44 @@ private fun CarPanel(
                             .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
+        }
+        if (showRouteDialog) {
+            AlertDialog(
+                onDismissRequest = { showRouteDialog = false },
+                containerColor = Color(0xFF0D0E23),
+                title = { Text("Маршрут", color = Color.White, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        Text("Введите адрес назначения", color = Color(0xFFD7D4EC), fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        androidx.compose.material3.OutlinedTextField(
+                            value = routeAddress,
+                            onValueChange = { routeAddress = it },
+                            singleLine = true,
+                            label = { Text("Адрес") }
+                        )
+                        if (routeStatus != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(routeStatus ?: "", color = Color(0xFF7CFFB2), fontSize = 12.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val fromLat = gpsLat
+                        val fromLon = gpsLon
+                        if (fromLat.isFinite() && fromLon.isFinite()) {
+                            com.neondrive.player.RouteNav.setDestinationByAddress(camCtx, routeAddress, fromLat, fromLon)
+                            showRouteDialog = false
+                        } else {
+                            com.neondrive.player.RouteNav.status.value = "Нет GPS-позиции"
+                        }
+                    }) { Text("Поехали", color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRouteDialog = false }) { Text("Отмена", color = Color(0xFFA3A1BE)) }
+                }
+            )
         }
         if (showCamDialog) {
             AlertDialog(
