@@ -34,6 +34,9 @@ object RouteNav {
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var lastSpoken: String? = null
     @Volatile private var lastSpeakAt: Long = 0L
+    @Volatile private var lastStepIdx: Int = -1
+    @Volatile private var announcedFar: Boolean = false
+    @Volatile private var announcedNear: Boolean = false
 
     fun initTts(ctx: Context) {
         if (tts != null) return
@@ -104,12 +107,19 @@ object RouteNav {
         searchResults.value = emptyList()
         status.value = "Маршрут очищен"
         lastSpoken = null
+        lastStepIdx = -1
+        announcedFar = false
+        announcedNear = false
     }
 
     fun setDestination(ctx: Context, destLat: Double, destLon: Double, fromLat: Double, fromLon: Double) {
         destination.value = destLat to destLon
         active.value = true
         status.value = "Строю маршрут…"
+        lastStepIdx = -1
+        announcedFar = false
+        announcedNear = false
+        lastSpoken = null
         Thread {
             try {
                 val urls = listOf(
@@ -199,14 +209,34 @@ object RouteNav {
         // pick next step ahead
         val idx = if (bestD < 40.0 && bestIdx + 1 < st.size) bestIdx + 1 else bestIdx
         val ns = st[idx]
+        if (idx != lastStepIdx) {
+            lastStepIdx = idx
+            announcedFar = false
+            announcedNear = false
+        }
         nextStep.value = ns
         val remain = distM(lat, lon, ns.lat, ns.lon).roundToInt()
         remainingM.value = remain
-        if (remain < 120 && remain > 15) {
-            speak(ctx, "Через ${remain} метров ${ns.text}")
-        } else if (remain <= 15) {
-            speak(ctx, ns.text)
+        when {
+            remain in 250..400 && !announcedFar -> {
+                announcedFar = true
+                speak(ctx, "Через ${roundRemain(rem)} ${ns.text}")
+            }
+            remain in 60..150 && !announcedNear -> {
+                announcedNear = true
+                speak(ctx, "Через ${roundRemain(rem)} ${ns.text}")
+            }
+            remain <= 30 && announcedNear -> {
+                // финальное напоминание один раз
+                if (lastSpoken != ns.text) speak(ctx, ns.text)
+            }
         }
+    }
+
+    private fun roundRemain(m: Int): String = when {
+        m >= 1000 -> String.format(java.util.Locale.US, "%.1f километра", m / 1000.0)
+        m >= 100 -> "${((m + 25) / 50) * 50} метров"
+        else -> "$m метров"
     }
 
     private fun buildInstruction(type: String, modifier: String, name: String?): String {
