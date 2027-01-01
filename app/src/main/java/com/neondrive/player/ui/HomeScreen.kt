@@ -764,33 +764,43 @@ private fun CarPanel(
             modifier = Modifier.fillMaxSize()
         )
         if (!gpsLat.isFinite() || !gpsLon.isFinite()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Ожидание GPS…", color = Color(0xFFB8D7FF), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Box(
+                Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 126.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xAA0D0E23))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text("Ожидание GPS…", color = Color(0xFFB8D7FF), fontSize = 11.sp)
             }
         }
-        Column(
-            Modifier.align(Alignment.BottomStart).padding(10.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color(0xCC0D0E23))
-                .border(1.dp, Color(0x5537D7FF), RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            if (routeActive) {
+        if (routeActive) {
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(10.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xCC0D0E23))
+                    .border(1.dp, Color(0x5537D7FF), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
                 val ns = nextStep
                 Text(ns?.text ?: (routeStatus ?: "Маршрут…"),
                     color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 val rem = routeRemaining
                 if (rem != null) Text("До манёвра: ${if (rem >= 1000) String.format(java.util.Locale.US, "%.1f км", rem / 1000.0) else "$rem м"}",
                     color = Color(0xFF7CFFB2), fontSize = 11.sp)
-            } else {
-                Text("Навигация: введите адрес назначения", color = Color(0xFFB8D7FF), fontSize = 11.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Адрес", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { showRouteDialog = true }.padding(top = 4.dp))
-                if (routeActive) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Адрес", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { showRouteDialog = true }.padding(top = 4.dp))
                     Text("Сброс", color = Color(0xFFFF8A80), fontSize = 12.sp,
                         modifier = Modifier.clickable { com.neondrive.player.RouteNav.clear() }.padding(top = 4.dp))
                 }
+            }
+        } else {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                    .size(44.dp).clip(CircleShape).background(Color(0xCC0D0E23))
+                    .border(1.dp, Color(0x6637D7FF), CircleShape)
+                    .clickable { showRouteDialog = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Navigation, "Маршрут", tint = Color(0xFF00E5FF), modifier = Modifier.size(22.dp))
             }
         }
         Row(

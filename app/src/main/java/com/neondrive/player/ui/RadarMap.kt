@@ -158,17 +158,36 @@ fun RadarMap(
         }
     }
 
-    LaunchedEffect(map) { OfflineMapState.lastMap = map }
+    LaunchedEffect(map) {
+        OfflineMapState.lastMap = map
+        val prefs = ctx.getSharedPreferences("gps_last", Context.MODE_PRIVATE)
+        val la = prefs.getFloat("lat", Float.NaN).toDouble()
+        val lo = prefs.getFloat("lon", Float.NaN).toDouble()
+        if (la.isFinite() && lo.isFinite()) {
+            map.controller.setZoom(15.0)
+            map.controller.setCenter(GeoPoint(la, lo))
+        } else {
+            map.controller.setZoom(5.0)
+            map.controller.setCenter(GeoPoint(55.75, 37.62))
+        }
+    }
 
     LaunchedEffect(lat, lon, bearing, speedKmh) {
-        if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite()) return@LaunchedEffect
-        val point = GeoPoint(lat, lon)
         if (map.overlays.none { it === eventsOverlay }) map.overlays.add(0, eventsOverlay)
         if (map.overlays.none { it === routeLine }) map.overlays.add(routeLine)
+        if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite()) {
+            map.invalidate()
+            return@LaunchedEffect
+        }
+        val point = GeoPoint(lat, lon)
         if (map.overlays.none { it === marker }) map.overlays.add(marker)
         marker.position = point
         marker.icon = directionIcon(ctx, bearing ?: 0f)
         marker.rotation = 0f
+        runCatching {
+            ctx.getSharedPreferences("gps_last", Context.MODE_PRIVATE).edit()
+                .putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).apply()
+        }
         val speed = speedKmh ?: 0
         val targetZoom = when {
             speed > 100 -> 15.0

@@ -31,13 +31,28 @@ class SpeedTracker(private val context: Context) : LocationListener {
         if (started) return
         val granted = ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return
         runCatching {
-            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, this)
-        SpeedCams.load(context)
-            started = true
+            if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, this)
+            }
         }
+        runCatching {
+            if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1500L, 5f, this)
+            }
+        }
+        // Последняя известная позиция — чтобы карта/лимит не ждали первый фикс.
+        runCatching {
+            val last = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+            if (last != null) onLocationChanged(last)
+        }
+        SpeedCams.load(context)
+        started = true
     }
 
     fun stop() {
