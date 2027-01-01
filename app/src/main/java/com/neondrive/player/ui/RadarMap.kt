@@ -37,16 +37,19 @@ object OfflineMapState {
         val zoomMin: Int = 10, val zoomMax: Int = 15)
 
     val regions = listOf(
-        Region("ХМАО — весь округ (обзор)", 66.5, 86.0, 58.5, 59.5, 6, 9),
-        Region("ХМАО (Сургут/Нефтеюганск)", 61.6, 74.0, 61.0, 72.8, 8, 12),
-        Region("ХМАО (Сургут/Нефтеюганск, детально)", 61.4, 73.8, 61.1, 73.0, 10, 14),
-        Region("ХМАО (Ханты-Мансийск)", 61.5, 69.8, 60.6, 68.5, 8, 14),
-        Region("ХМАО (Нижневартовск)", 61.2, 77.8, 60.6, 76.2, 8, 14),
-        Region("ЯНАО (Новый Уренгой/Надым)", 66.5, 78.5, 63.5, 72.0, 8, 12),
-        Region("Тюменская обл. (Тюмень)", 57.5, 66.0, 56.8, 65.0, 8, 14),
-        Region("Свердловская (Екатеринбург)", 57.2, 61.2, 56.5, 60.0, 8, 14),
-        Region("Москва и МО", 56.1, 38.5, 55.2, 37.0, 8, 14),
-        Region("СПб и Ленобласть", 60.2, 30.8, 59.7, 29.8, 8, 14),
+        Region("ХМАО — весь округ (обзор)", 66.5, 86.0, 58.5, 59.5, 6, 8),
+        Region("ХМАО (Сургут)", 61.4, 73.8, 61.1, 73.0, 9, 14),
+        Region("ХМАО (Нефтеюганск)", 61.2, 73.0, 60.9, 72.4, 9, 14),
+        Region("ХМАО (Сургут/Нефтеюганск)", 61.6, 74.0, 60.9, 72.5, 8, 11),
+        Region("ХМАО (Ханты-Мансийск)", 61.2, 69.5, 60.8, 68.8, 9, 13),
+        Region("ХМАО (Нижневартовск)", 61.1, 77.2, 60.7, 76.2, 9, 13),
+        Region("ЯНАО (Новый Уренгой)", 66.2, 77.2, 65.2, 76.2, 8, 12),
+        Region("Тюменская обл. (обзор)", 58.5, 70.0, 55.5, 64.0, 6, 9),
+        Region("Тюменская обл. (Тюмень)", 57.3, 65.9, 56.9, 65.2, 9, 13),
+        Region("Свердловская (обзор)", 58.5, 64.0, 56.0, 57.5, 6, 9),
+        Region("Свердловская (Екатеринбург)", 57.0, 60.9, 56.6, 60.3, 9, 13),
+        Region("Москва и МО", 56.1, 38.5, 55.2, 37.0, 8, 13),
+        Region("СПб и Ленобласть", 60.2, 30.8, 59.7, 29.8, 8, 13),
         Region("Россия (обзор, зум 4–6)", 72.0, 170.0, 41.0, 19.0, 4, 6)
     )
 
@@ -58,6 +61,24 @@ object OfflineMapState {
 
     fun downloadRegion(region: Region) {
         downloadBox(BoundingBox(region.north, region.east, region.south, region.west), region.name, region.zoomMin, region.zoomMax)
+    }
+
+    private fun estimateTiles(box: BoundingBox, zoomMin: Int, zoomMax: Int): Long {
+        var total = 0L
+        for (z in zoomMin..zoomMax) {
+            val n = Math.pow(2.0, z.toDouble())
+            val x1 = ((box.lonWest + 180.0) / 360.0 * n).toInt()
+            val x2 = ((box.lonEast + 180.0) / 360.0 * n).toInt()
+            val latRadN = Math.toRadians(box.latNorth.coerceIn(-85.0, 85.0))
+            val latRadS = Math.toRadians(box.latSouth.coerceIn(-85.0, 85.0))
+            val y1 = ((1.0 - Math.log(Math.tan(latRadN) + 1.0 / Math.cos(latRadN)) / Math.PI) / 2.0 * n).toInt()
+            val y2 = ((1.0 - Math.log(Math.tan(latRadS) + 1.0 / Math.cos(latRadS)) / Math.PI) / 2.0 * n).toInt()
+            val tilesX = (kotlin.math.abs(x2 - x1) + 1).toLong()
+            val tilesY = (kotlin.math.abs(y2 - y1) + 1).toLong()
+            total += tilesX * tilesY
+            if (total > 50000) return total
+        }
+        return total
     }
 
     private fun downloadBox(box: BoundingBox, label: String, zoomMin: Int, zoomMax: Int) {
@@ -77,14 +98,14 @@ object OfflineMapState {
                     org.osmdroid.config.Configuration.getInstance().osmdroidBasePath = ctx.cacheDir
                     org.osmdroid.config.Configuration.getInstance().osmdroidTileCache = base
                 }
-                val cm = CacheManager(map)
-                val tileCount = runCatching { cm.possibleTilesInArea(box, zoomMin, zoomMax) }.getOrDefault(Int.MAX_VALUE)
-                if (tileCount > 12000) {
+                val tileCount = runCatching { estimateTiles(box, zoomMin, zoomMax) }.getOrDefault(Long.MAX_VALUE)
+                if (tileCount > 12000L) {
                     downloading.value = false
                     progress.value = null
-                    status.value = "Слишком большой регион ($tileCount тайлов). Выберите меньший район."
+                    status.value = "Слишком большой регион (${tileCount} тайлов). Выберите меньший район или скачайте вокруг GPS."
                     return@post
                 }
+                val cm = CacheManager(map)
                 cm.downloadAreaAsync(ctx, box, zoomMin, zoomMax, object : CacheManager.CacheManagerCallback {
                     override fun onTaskComplete() {
                         downloading.value = false
