@@ -140,6 +140,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val panelPrefs = remember { context.getSharedPreferences("neon_drive_prefs", Context.MODE_PRIVATE) }
     var panelMode by remember { mutableStateOf(panelPrefs.getString("panel_mode", "map") ?: "map") }
+    var overspeedOffset by remember { mutableStateOf(panelPrefs.getInt("overspeed_offset", 15)) }
     LaunchedEffect(Unit) { com.neondrive.player.RouteNav.initTts(context) }
     LaunchedEffect(gpsLat, gpsLon, routeActive) {
         if (routeActive && gpsLat.isFinite() && gpsLon.isFinite()) {
@@ -327,7 +328,7 @@ fun HomeScreen(
                         MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                             Modifier.weight(0.31f).fillMaxHeight())
                         Column(Modifier.weight(0.69f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing, panelMode,
+                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing, panelMode, overspeedOffset,
                                 { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() },
                                 { showCamDialog = true },
                                 { dx, dy -> carX += dx; carY += dy },
@@ -347,7 +348,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing, panelMode,
+                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing, panelMode, overspeedOffset,
                                 { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() },
                                 { showCamDialog = true },
                         { dx, dy -> carX += dx; carY += dy },
@@ -482,6 +483,19 @@ fun HomeScreen(
                             showLauncherSettings = false
                             showCamDialog = true
                         }) { Text("Камеры (скачать/обновить)", color = Color(0xFF7CFFB2)) }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Превышение допуска (+к лимиту): $overspeedOffset км/ч", color = Color(0xFFD7D4EC), fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(5,10,15,20).forEach { v ->
+                                TextButton(onClick = {
+                                    overspeedOffset = v
+                                    panelPrefs.edit().putInt("overspeed_offset", v).apply()
+                                }) {
+                                    Text("+$v", color = if (overspeedOffset == v) Color(0xFF00E5FF) else Color(0xFFA3A1BE), fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
                         TextButton(onClick = {
                             showLauncherSettings = false
                             runCatching {
@@ -875,6 +889,7 @@ private fun CarPanel(
     gpsLon: Double,
     gpsBearing: Float?,
     panelMode: String,
+    overspeedOffset: Int,
     onTogglePanel: () -> Unit,
     onShowCams: () -> Unit,
     onMoveCar: (Float, Float) -> Unit,
@@ -887,8 +902,8 @@ private fun CarPanel(
     var showRouteDialog by remember { mutableStateOf(false) }
     var routeAddress by remember { mutableStateOf("") }
     var routePanelExpanded by remember { mutableStateOf(true) }
-    // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
-    val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
+    // Порог превышения задаётся в настройках лаунчера (по умолчанию +15).
+    val overSpeed = limit != null && (speedKmh ?: 0) > (limit + overspeedOffset)
     val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
     val routeDest by com.neondrive.player.RouteNav.destination.collectAsState()
     val nextStep by com.neondrive.player.RouteNav.nextStep.collectAsState()
