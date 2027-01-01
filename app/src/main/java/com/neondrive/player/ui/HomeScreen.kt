@@ -118,6 +118,7 @@ fun HomeScreen(
     var pickFor by remember { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<String?>(null) }
     var showAllApps by remember { mutableStateOf(false) }
+    var showLauncherSettings by remember { mutableStateOf(false) }
     val gpsLat by com.neondrive.player.GpsState.lat.collectAsState()
     val gpsLon by com.neondrive.player.GpsState.lon.collectAsState()
     val gpsBearing by com.neondrive.player.GpsState.bearing.collectAsState()
@@ -310,7 +311,7 @@ fun HomeScreen(
             val wide = maxWidth > maxHeight
             if (wide) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SidePanel(now, onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
+                    SidePanel(now, { showLauncherSettings = true }, { showAllApps = true }, onNavigate, onOpenPlayer,
                         { showDiag = true }, panelMode,
                         { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() },
                         Modifier.width(72.dp).fillMaxHeight())
@@ -348,7 +349,7 @@ fun HomeScreen(
                         onAdd = { pickFor = "add" },
                         onRemove = { removeTarget = it },
                         modifier = Modifier.fillMaxWidth().height(112.dp))
-                    SideRow(onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
+                    SideRow({ showLauncherSettings = true }, { showAllApps = true }, onNavigate, onOpenPlayer,
                         { showDiag = true }, panelMode,
                         { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() })
                 }
@@ -372,6 +373,46 @@ fun HomeScreen(
                     TextButton(onClick = { onRemoveShortcut(pkg); removeTarget = null }) { Text("Убрать") }
                 },
                 dismissButton = { TextButton(onClick = { removeTarget = null }) { Text("Отмена") } }
+            )
+        }
+        if (showLauncherSettings) {
+            AlertDialog(
+                onDismissRequest = { showLauncherSettings = false },
+                containerColor = Color(0xFF0D0E23),
+                title = { Text("Настройки лаунчера", color = Color.White, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        TextButton(onClick = { showLauncherSettings = false; onSettings() }) {
+                            Text("Системные настройки приложения", color = Color(0xFF00E5FF))
+                        }
+                        TextButton(onClick = {
+                            showLauncherSettings = false
+                            val lat = gpsLat; val lon = gpsLon
+                            if (lat.isFinite() && lon.isFinite()) com.neondrive.player.ui.OfflineMapState.downloadAround(lat, lon, 25.0)
+                            else com.neondrive.player.ui.OfflineMapState.status.value = "Нет GPS-позиции"
+                        }) { Text("Скачать карту вокруг (25 км)", color = Color(0xFF7CFFB2)) }
+                        TextButton(onClick = {
+                            showLauncherSettings = false
+                            com.neondrive.player.SpeedCams.download(context)
+                        }) { Text("Скачать/обновить камеры", color = Color(0xFF7CFFB2)) }
+                        TextButton(onClick = {
+                            showLauncherSettings = false
+                            runCatching {
+                                val intent = android.content.Intent("com.android.settings.TTS_SETTINGS")
+                                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }
+                        }) { Text("Голос / TTS настройки", color = Color(0xFF7CFFB2)) }
+                        TextButton(onClick = {
+                            showLauncherSettings = false
+                            showDiag = true
+                        }) { Text("Диагностика лимита", color = Color(0xFFA3A1BE)) }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { showLauncherSettings = false }) { Text("Закрыть", color = Color(0xFFA3A1BE)) }
+                }
             )
         }
         if (showDiag) {
