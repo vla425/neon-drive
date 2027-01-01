@@ -121,6 +121,8 @@ fun HomeScreen(
     val gpsLat by com.neondrive.player.GpsState.lat.collectAsState()
     val gpsLon by com.neondrive.player.GpsState.lon.collectAsState()
     val gpsBearing by com.neondrive.player.GpsState.bearing.collectAsState()
+    val panelPrefs = remember { context.getSharedPreferences("neon_drive_prefs", Context.MODE_PRIVATE) }
+    var panelMode by remember { mutableStateOf(panelPrefs.getString("panel_mode", "map") ?: "map") }
     val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
     val routeDest by com.neondrive.player.RouteNav.destination.collectAsState()
     val nextStep by com.neondrive.player.RouteNav.nextStep.collectAsState()
@@ -309,13 +311,15 @@ fun HomeScreen(
             if (wide) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SidePanel(now, onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
-                        { showDiag = true },
+                        { showDiag = true }, panelMode,
+                        { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() },
                         Modifier.width(72.dp).fillMaxHeight())
                     Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                             Modifier.weight(0.31f).fillMaxHeight())
                         Column(Modifier.weight(0.69f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing,
+                            CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing, panelMode,
+                                { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() },
                                 { dx, dy -> carX += dx; carY += dy },
                                 { s -> carScale = s },
                                 { carPicker.launch("image/*") },
@@ -333,7 +337,8 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MusicCard(state, onPlayPause, onNext, onPrevious, onOpenPlayer,
                         Modifier.fillMaxWidth().height(270.dp))
-                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing,
+                    CarPanel(speedKmh, now, eqActive, carFile, carRevision, carX, carY, carScale, limitToShow, camDistance, navAccess, gpsLat, gpsLon, gpsBearing, panelMode,
+                                { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() },
                         { dx, dy -> carX += dx; carY += dy },
                         { s -> carScale = s },
                         { carPicker.launch("image/*") },
@@ -344,7 +349,8 @@ fun HomeScreen(
                         onRemove = { removeTarget = it },
                         modifier = Modifier.fillMaxWidth().height(112.dp))
                     SideRow(onSettings, { showAllApps = true }, onNavigate, onOpenPlayer,
-                        { showDiag = true })
+                        { showDiag = true }, panelMode,
+                        { val next = if (panelMode == "map") "car" else "map"; panelMode = next; panelPrefs.edit().putString("panel_mode", next).apply() })
                 }
             }
         }
@@ -495,6 +501,8 @@ private fun SidePanel(
     onNavigate: () -> Unit,
     onOpenPlayer: () -> Unit,
     onVersion: () -> Unit,
+    panelMode: String,
+    onTogglePanel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -520,6 +528,9 @@ private fun SidePanel(
         Spacer(Modifier.height(8.dp))
         SideGlyph(Icons.Default.Apps, "Приложения", onAllApps)
         Spacer(Modifier.weight(1f))
+        SideGlyph(if (panelMode == "map") Icons.Default.DirectionsCar else Icons.Default.Map,
+            if (panelMode == "map") "Авто" else "Карта", onTogglePanel)
+        Spacer(Modifier.height(8.dp))
         Box(
             Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(18.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF2AD8FF), Color(0xFF7B3BFF), Color(0xFFFF44D0))))
@@ -546,7 +557,7 @@ private fun SideGlyph(icon: ImageVector, description: String, onClick: () -> Uni
 
 @Composable
 private fun SideRow(onSettings: () -> Unit, onAllApps: () -> Unit, onNavigate: () -> Unit, onOpenPlayer: () -> Unit,
-                    onVersion: () -> Unit) {
+                    onVersion: () -> Unit, panelMode: String, onTogglePanel: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Color(0xCC090A18))
@@ -556,6 +567,8 @@ private fun SideRow(onSettings: () -> Unit, onAllApps: () -> Unit, onNavigate: (
         SideGlyph(Icons.Default.Settings, "Настройки", onSettings)
         SideGlyph(Icons.Default.Apps, "Приложения", onAllApps)
         SideGlyph(Icons.Default.MusicNote, "Плеер", onOpenPlayer)
+        SideGlyph(if (panelMode == "map") Icons.Default.DirectionsCar else Icons.Default.Map,
+            if (panelMode == "map") "Авто" else "Карта", onTogglePanel)
         Box(
             Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF2AD8FF), Color(0xFF7B3BFF), Color(0xFFFF44D0))))
@@ -732,6 +745,8 @@ private fun CarPanel(
     gpsLat: Double,
     gpsLon: Double,
     gpsBearing: Float?,
+    panelMode: String,
+    onTogglePanel: () -> Unit,
     onMoveCar: (Float, Float) -> Unit,
     onScaleCar: (Float) -> Unit,
     onPickCar: () -> Unit,
@@ -750,8 +765,6 @@ private fun CarPanel(
     val mapDownloading by com.neondrive.player.ui.OfflineMapState.downloading.collectAsState()
     val mapStatus by com.neondrive.player.ui.OfflineMapState.status.collectAsState()
     val mapProgress by com.neondrive.player.ui.OfflineMapState.progress.collectAsState()
-    val prefsLocal = camCtx.getSharedPreferences("neon_drive_prefs", android.content.Context.MODE_PRIVATE)
-    var panelMode by remember { mutableStateOf(prefsLocal.getString("panel_mode", "map") ?: "map") }
     // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
     val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
     val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
@@ -854,19 +867,6 @@ private fun CarPanel(
                 Icon(Icons.Default.Navigation, "Маршрут", tint = Color(0xFF00E5FF), modifier = Modifier.size(22.dp))
             }
         }
-        Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 14.dp)
-                .clip(RoundedCornerShape(10.dp)).background(Color(0xAA0D0E23))
-                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(10.dp))
-                .clickable {
-                    val next = if (panelMode == "map") "car" else "map"
-                    panelMode = next
-                    prefsLocal.edit().putString("panel_mode", next).apply()
-                }
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Text(if (panelMode == "map") "Авто" else "Карта", color = Color(0xFFB8D7FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
         Row(
             Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -937,14 +937,27 @@ private fun CarPanel(
                         color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold
                     )
                 }
-                Text(
-                    "$dow · $day $month $year",
-                    color = Color(0xFFE0DBFF),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 12.sp,
-                    maxLines = 1
-                )
+                Box {
+                    Text(
+                        "$dow · $day $month $year",
+                        color = Color.Black,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 12.sp,
+                        maxLines = 1,
+                        style = androidx.compose.ui.text.TextStyle(
+                            drawStyle = Stroke(width = 5f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                        )
+                    )
+                    Text(
+                        "$dow · $day $month $year",
+                        color = Color(0xFFF0EDFF),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 12.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
         val navActive by com.neondrive.player.NavState.activeFlow.collectAsState()
