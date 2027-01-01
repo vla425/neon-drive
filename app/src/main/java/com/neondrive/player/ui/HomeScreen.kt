@@ -121,8 +121,6 @@ fun HomeScreen(
     val gpsLat by com.neondrive.player.GpsState.lat.collectAsState()
     val gpsLon by com.neondrive.player.GpsState.lon.collectAsState()
     val gpsBearing by com.neondrive.player.GpsState.bearing.collectAsState()
-    val panelPrefs = remember { context.getSharedPreferences("neon_drive_prefs", Context.MODE_PRIVATE) }
-    var panelMode by remember { mutableStateOf(panelPrefs.getString("panel_mode", "map") ?: "map") }
     val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
     val routeDest by com.neondrive.player.RouteNav.destination.collectAsState()
     val nextStep by com.neondrive.player.RouteNav.nextStep.collectAsState()
@@ -130,6 +128,8 @@ fun HomeScreen(
     val routeStatus by com.neondrive.player.RouteNav.status.collectAsState()
     val routeActive by com.neondrive.player.RouteNav.active.collectAsState()
     val context = LocalContext.current
+    val panelPrefs = remember { context.getSharedPreferences("neon_drive_prefs", Context.MODE_PRIVATE) }
+    var panelMode by remember { mutableStateOf(panelPrefs.getString("panel_mode", "map") ?: "map") }
     LaunchedEffect(Unit) { com.neondrive.player.RouteNav.initTts(context) }
     LaunchedEffect(gpsLat, gpsLon, routeActive) {
         if (routeActive && gpsLat.isFinite() && gpsLon.isFinite()) {
