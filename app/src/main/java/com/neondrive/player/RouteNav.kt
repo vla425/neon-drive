@@ -19,6 +19,8 @@ data class RouteStep(
     val distanceM: Int
 )
 
+data class SearchResult(val lat: Double, val lon: Double, val title: String)
+
 object RouteNav {
     val points = MutableStateFlow<List<Pair<Double, Double>>>(emptyList())
     val steps = MutableStateFlow<List<RouteStep>>(emptyList())
@@ -27,6 +29,7 @@ object RouteNav {
     val status = MutableStateFlow<String?>(null)
     val destination = MutableStateFlow<Pair<Double, Double>?>(null)
     val active = MutableStateFlow(false)
+    val searchResults = MutableStateFlow<List<SearchResult>>(emptyList())
 
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var lastSpoken: String? = null
@@ -41,36 +44,54 @@ object RouteNav {
         }
     }
 
-    fun setDestinationByAddress(ctx: Context, query: String, fromLat: Double, fromLon: Double) {
+    fun searchAddress(ctx: Context, query: String, fromLat: Double, fromLon: Double) {
         val q = query.trim()
         if (q.isBlank()) return
         status.value = "Ищу адрес…"
-        active.value = true
         Thread {
             try {
-                val url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" +
-                    URLEncoder.encode(q, "UTF-8")
+                val dLat = 0.45 // ~50km
+                val dLon = 0.45 / kotlin.math.cos(Math.toRadians(fromLat)).coerceAtLeast(0.2)
+                val viewbox = "${fromLon - dLon},${fromLat + dLat},${fromLon + dLon},${fromLat - dLat}"
+                val url = "https://nominatim.openstreetmap.org/search?format=json&limit=6&addressdetails=0" +
+                    "&accept-language=ru&viewbox=" + URLEncoder.encode(viewbox, "UTF-8") +
+                    "&q=" + URLEncoder.encode(q, "UTF-8")
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 12000
                     readTimeout = 15000
-                    setRequestProperty("User-Agent", "NeonDrive/15.03")
+                    setRequestProperty("User-Agent", "NeonDrive/15.08")
                     setRequestProperty("Accept-Language", "ru")
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
                 val arr = org.json.JSONArray(body)
                 if (arr.length() == 0) {
+                    searchResults.value = emptyList()
                     status.value = "Адрес не найден"
                     return@Thread
                 }
-                val o = arr.getJSONObject(0)
-                val lat = o.getDouble("lat")
-                val lon = o.getDouble("lon")
-                setDestination(ctx, lat, lon, fromLat, fromLon)
+                val list = ArrayList<SearchResult>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val la = o.getDouble("lat")
+                    val lo = o.getDouble("lon")
+                    val name = o.optString("display_name").ifBlank { "Точка ${i + 1}" }
+                    list.add(SearchResult(la, lo, name))
+                }
+                // Сортируем по расстоянию от текущей позиции.
+                val sorted = list.sortedBy { distM(fromLat, fromLon, it.lat, it.lon) }
+                searchResults.value = sorted
+                status.value = "Выберите адрес"
             } catch (e: Throwable) {
+                searchResults.value = emptyList()
                 status.value = "Ошибка поиска: ${e.message ?: "сеть"}"
             }
         }.start()
+    }
+
+    fun chooseSearchResult(ctx: Context, result: SearchResult, fromLat: Double, fromLon: Double) {
+        searchResults.value = emptyList()
+        setDestination(ctx, result.lat, result.lon, fromLat, fromLon)
     }
 
     fun clear() {
@@ -80,6 +101,7 @@ object RouteNav {
         remainingM.value = null
         destination.value = null
         active.value = false
+        searchResults.value = emptyList()
         status.value = "Маршрут очищен"
         lastSpoken = null
     }

@@ -172,6 +172,30 @@ fun RadarMap(
         }
     }
 
+    LaunchedEffect(map) {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val night = hour >= 20 || hour < 7
+        if (night) {
+            val inv = android.graphics.ColorMatrix(floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            val sat = android.graphics.ColorMatrix(); sat.setSaturation(0.2f); inv.preConcat(sat)
+            val tint = android.graphics.ColorMatrix(floatArrayOf(
+                0.9f, 0f, 0f, 0f, 10f,
+                0f, 0.95f, 0f, 0f, 20f,
+                0f, 0f, 1.1f, 0f, 35f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            inv.postConcat(tint)
+            map.overlayManager.tilesOverlay.setColorFilter(android.graphics.ColorMatrixColorFilter(inv))
+        } else {
+            map.overlayManager.tilesOverlay.setColorFilter(null)
+        }
+    }
+
     LaunchedEffect(lat, lon, bearing, speedKmh) {
         if (map.overlays.none { it === eventsOverlay }) map.overlays.add(0, eventsOverlay)
         if (map.overlays.none { it === routeLine }) map.overlays.add(routeLine)

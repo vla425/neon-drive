@@ -750,6 +750,8 @@ private fun CarPanel(
     val mapDownloading by com.neondrive.player.ui.OfflineMapState.downloading.collectAsState()
     val mapStatus by com.neondrive.player.ui.OfflineMapState.status.collectAsState()
     val mapProgress by com.neondrive.player.ui.OfflineMapState.progress.collectAsState()
+    val prefsLocal = camCtx.getSharedPreferences("neon_drive_prefs", android.content.Context.MODE_PRIVATE)
+    var panelMode by remember { mutableStateOf(prefsLocal.getString("panel_mode", "map") ?: "map") }
     // В РФ допускается +20, но срабатываем на +15 км/ч к лимиту; звук не используем.
     val overSpeed = limit != null && (speedKmh ?: 0) > (limit + 15)
     val routePoints by com.neondrive.player.RouteNav.points.collectAsState()
@@ -758,29 +760,56 @@ private fun CarPanel(
     val routeRemaining by com.neondrive.player.RouteNav.remainingM.collectAsState()
     val routeActive by com.neondrive.player.RouteNav.active.collectAsState()
     val routeStatus by com.neondrive.player.RouteNav.status.collectAsState()
+    val searchResults by com.neondrive.player.RouteNav.searchResults.collectAsState()
+    val carBitmap = remember(carFile, carRevision) {
+        carFile?.let { decodeCarBitmapSampled(it.absolutePath, 1280) }
+    }
+    var panelW by remember { mutableStateOf(1f) }
+    var panelH by remember { mutableStateOf(1f) }
+    val currentCarScale by rememberUpdatedState(carScale)
     Box(
         modifier.clip(shape).background(Color(0xFF0C0A22)).border(1.dp, Color(0x22FFFFFF), shape)
     ) {
-        RadarMap(
-            lat = gpsLat.takeIf { it.isFinite() },
-            lon = gpsLon.takeIf { it.isFinite() },
-            bearing = gpsBearing,
-            speedKmh = speedKmh,
-            routePoints = routePoints,
-            destination = routeDest,
-            onLongPress = null,
-            modifier = Modifier.fillMaxSize()
-        )
-        if (!gpsLat.isFinite() || !gpsLon.isFinite()) {
+        if (panelMode == "car") {
             Box(
-                Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 126.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(Color(0xAA0D0E23))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                Modifier.fillMaxSize()
+                    .onSizeChanged { panelW = it.width.toFloat().coerceAtLeast(1f); panelH = it.height.toFloat().coerceAtLeast(1f) }
+                    .pointerInput(Unit) { detectTapGestures(onLongPress = { onPickCar() }) }
+                    .pointerInput(panelW, panelH) {
+                        var zoomScale = currentCarScale
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            if (pan.x != 0f || pan.y != 0f) onMoveCar(pan.x / panelW, pan.y / panelH)
+                            if (zoom != 1f) {
+                                zoomScale = (zoomScale * zoom).coerceIn(0.45f, 2.2f)
+                                onScaleCar(zoomScale)
+                            }
+                        }
+                    }
             ) {
-                Text("Ожидание GPS…", color = Color(0xFFB8D7FF), fontSize = 11.sp)
+                CarScene(speedKmh, eqActive, carBitmap, carX, carY, carScale, Modifier.fillMaxSize())
+            }
+        } else {
+            RadarMap(
+                lat = gpsLat.takeIf { it.isFinite() },
+                lon = gpsLon.takeIf { it.isFinite() },
+                bearing = gpsBearing,
+                speedKmh = speedKmh,
+                routePoints = routePoints,
+                destination = routeDest,
+                onLongPress = null,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (!gpsLat.isFinite() || !gpsLon.isFinite()) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 126.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(Color(0xAA0D0E23))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text("Ожидание GPS…", color = Color(0xFFB8D7FF), fontSize = 11.sp)
+                }
             }
         }
-        if (routeActive) {
+        if (panelMode == "map" && routeActive) {
             if (routePanelExpanded) {
                 Column(
                     Modifier.align(Alignment.BottomStart).padding(10.dp)
@@ -814,7 +843,7 @@ private fun CarPanel(
                     Text("Маршрут", color = Color(0xFF00E5FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
-        } else {
+        } else if (panelMode == "map") {
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(10.dp)
                     .size(44.dp).clip(CircleShape).background(Color(0xCC0D0E23))
@@ -824,6 +853,19 @@ private fun CarPanel(
             ) {
                 Icon(Icons.Default.Navigation, "Маршрут", tint = Color(0xFF00E5FF), modifier = Modifier.size(22.dp))
             }
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 14.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color(0xAA0D0E23))
+                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(10.dp))
+                .clickable {
+                    val next = if (panelMode == "map") "car" else "map"
+                    panelMode = next
+                    prefsLocal.edit().putString("panel_mode", next).apply()
+                }
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(if (panelMode == "map") "Авто" else "Карта", color = Color(0xFFB8D7FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Row(
             Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 14.dp),
@@ -980,7 +1022,7 @@ private fun CarPanel(
                 containerColor = Color(0xFF0D0E23),
                 title = { Text("Маршрут", color = Color.White, fontWeight = FontWeight.Bold) },
                 text = {
-                    Column {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text("Введите адрес назначения", color = Color(0xFFD7D4EC), fontSize = 13.sp)
                         Spacer(Modifier.height(8.dp))
                         androidx.compose.material3.OutlinedTextField(
@@ -989,26 +1031,49 @@ private fun CarPanel(
                             singleLine = true,
                             label = { Text("Адрес") }
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                val fromLat = gpsLat
+                                val fromLon = gpsLon
+                                if (fromLat.isFinite() && fromLon.isFinite()) {
+                                    com.neondrive.player.RouteNav.searchAddress(camCtx, routeAddress, fromLat, fromLon)
+                                } else {
+                                    com.neondrive.player.RouteNav.status.value = "Нет GPS-позиции"
+                                }
+                            }) { Text("Найти", color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold) }
+                        }
                         if (routeStatus != null) {
                             Spacer(Modifier.height(6.dp))
                             Text(routeStatus ?: "", color = Color(0xFF7CFFB2), fontSize = 12.sp)
                         }
+                        if (searchResults.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Варианты:", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            searchResults.forEach { r ->
+                                Box(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF171A33))
+                                        .clickable {
+                                            val fromLat = gpsLat
+                                            val fromLon = gpsLon
+                                            if (fromLat.isFinite() && fromLon.isFinite()) {
+                                                com.neondrive.player.RouteNav.chooseSearchResult(camCtx, r, fromLat, fromLon)
+                                                showRouteDialog = false
+                                            }
+                                        }
+                                        .padding(10.dp)
+                                ) {
+                                    Text(r.title, color = Color(0xFFD7D4EC), fontSize = 12.sp)
+                                }
+                            }
+                        }
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val fromLat = gpsLat
-                        val fromLon = gpsLon
-                        if (fromLat.isFinite() && fromLon.isFinite()) {
-                            com.neondrive.player.RouteNav.setDestinationByAddress(camCtx, routeAddress, fromLat, fromLon)
-                            showRouteDialog = false
-                        } else {
-                            com.neondrive.player.RouteNav.status.value = "Нет GPS-позиции"
-                        }
-                    }) { Text("Поехали", color = Color(0xFF00E5FF), fontWeight = FontWeight.Bold) }
-                },
+                confirmButton = {},
                 dismissButton = {
-                    TextButton(onClick = { showRouteDialog = false }) { Text("Отмена", color = Color(0xFFA3A1BE)) }
+                    TextButton(onClick = { showRouteDialog = false }) { Text("Закрыть", color = Color(0xFFA3A1BE)) }
                 }
             )
         }
